@@ -32,6 +32,7 @@ pub struct Stats {
 }
 struct Frame<'a> {
     batch: &'a mut Batch,
+    allowance: usize,
     stats: Stats,
     eye: Vec3,
     direction: Vec3,
@@ -56,7 +57,8 @@ impl Frame<'_> {
         self.send(part, &[transform], None, mode)
     }
     fn decorate(&mut self, part: &Part, poses: &[Mat4], mode: i32) {
-        let mut room = (17200usize.saturating_sub(self.stats.tris) / part.tris).min(poses.len());
+        let mut room =
+            (self.allowance.saturating_sub(self.stats.tris) / part.tris).min(poses.len());
         while room > 0 && self.stats.calls + self.batch.calls(room) > 29 {
             room -= 1;
         }
@@ -66,6 +68,9 @@ impl Frame<'_> {
 
 pub struct View {
     batch: Batch,
+    camera: Follow,
+    motion: crate::motion::Motion,
+    acting: crate::expression::Acting,
     sky: Part,
     sea: Part,
     reefs: Part,
@@ -82,13 +87,13 @@ pub struct View {
     crab: Part,
     traveler: Part,
     child: Part,
+    skipper: Part,
     wing: Part,
     shadow: Part,
     shard: Part,
-    tree: Part,
-    far: Part,
+    leaves: Part,
     grass: [Part; 2],
-    trees: Vec<Vec3>,
+    trees: Vec<crate::landscape::Plant>,
     poles: Part,
     gold: Part,
     white: Part,
@@ -99,134 +104,120 @@ pub struct View {
     instances: Vec<Mat4>,
     tufts: Vec<(Vec3, Mat4)>,
     rope: Part,
-    proxies: Vec<Mat4>,
 }
-pub fn camera(game: &Game) -> (Vec3, Vec3) {
-    if game.screen == Screen::Finale && game.page == 0 {
-        return (vec3(6., 31., 54.), vec3(2., 11., -4.));
-    }
-    if game.screen == Screen::Finale && game.page > 0 {
-        return (vec3(2.88, 2.84, 63.4), vec3(0., 4.22, 51.4));
-    }
-    if game.screen == Screen::Talk
-        && matches!(game.story, Story::Hello | Story::Gift | Story::Return)
-    {
-        return (vec3(-1.1, 4.73, 51.4), vec3(0.87, 3.68, 54.6));
-    }
-    let dir = forward(game.yaw);
-    let gaze = vec3(dir.x, 0., dir.y);
-    let distance = if game.glide { 6.45 } else { 4.5 };
-    let pitch = game.pitch;
-    let start = game.pos + Vec3::Y * 1.18;
-    let focus = start + gaze * 1.55 + Vec3::Y * if game.glide { 0.85 } else { 0.18 };
-    let mut eye =
-        start - gaze * (distance * pitch.cos()) + Vec3::Y * (0.74 + distance * pitch.sin());
-    for index in 1..=16 {
-        let amount = index as f32 / 16.;
-        let point = start.lerp(eye, amount);
-        if blocked(point.xz(), point.y) || game.surface(point.xz()) > point.y - 0.22 {
-            eye = start.lerp(eye, (amount - 0.08).max(0.22));
-            eye.y += 0.3;
-            break;
+#[derive(Default)]
+struct Follow {
+    last: f32,
+    center: Vec3,
+    reach: f32,
+    opening: f32,
+}
+impl Follow {
+    fn camera(&mut self, game: &Game) -> (Vec3, Vec3) {
+        let gap = game.clock - self.last;
+        let reset = self.last == 0.
+            || self.center.distance_squared(game.pos) > 9.
+            || !(0.0..=0.25).contains(&gap);
+        let weight = |speed: f32| if reset { 1. } else { 1. - (-gap * speed).exp() };
+        self.last = game.clock;
+        let height = self.center.y
+            + (game.pos.y - self.center.y) * weight(if game.grounded { 23. } else { 13. });
+        self.center = game.pos.with_y(height);
+        self.opening += ((if game.glide { 1. } else { 0. }) - self.opening) * weight(8.);
+        if game.screen == Screen::Finale && game.page == 0 {
+            return (vec3(6., 31., 54.), vec3(2., 11., -4.));
         }
+        if game.screen == Screen::Finale && game.page == 1 {
+            return (vec3(1.32, 4.3, 56.22), vec3(0.8, 3.94, 53.67));
+        }
+        if game.screen == Screen::Finale && game.page > 0 {
+            return (vec3(2.88, 2.84, 63.4), vec3(0., 4.22, 51.4));
+        }
+        if game.screen == Screen::Talk
+            && matches!(game.story, Story::Hello | Story::Gift | Story::Return)
+        {
+            if game.story == Story::Hello && game.page == 2 {
+                return (vec3(0.44, 4.105, 53.55), vec3(0., 4.026, 55.));
+            }
+            if game.story == Story::Hello && game.page == 1 {
+                return (vec3(0.64, 4.13, 52.84), vec3(1.65, 3.82, 54.));
+            }
+            return (vec3(0.16, 4.17, 52.02), vec3(0.99, 3.77, 54.65));
+        }
+        let dir = forward(game.yaw);
+        let gaze = vec3(dir.x, 0., dir.y);
+        let distance = 3.86 + 2.59 * self.opening;
+        let pitch = game.pitch;
+        let start = self.center + Vec3::Y * 1.18;
+        let focus = start + gaze * 1.55 + Vec3::Y * (0.18 + 0.67 * self.opening);
+        let eye =
+            start - gaze * (distance * pitch.cos()) + Vec3::Y * (0.74 + distance * pitch.sin());
+        let mut reach = 1.0;
+        for index in 1..=16 {
+            let amount = index as f32 / 16.;
+            let point = start.lerp(eye, amount);
+            if blocked(point.xz(), point.y) || game.surface(point.xz()) > point.y - 0.22 {
+                reach = (amount - 0.08).max(0.22);
+                break;
+            }
+        }
+        self.reach = (self.reach + (reach - self.reach) * weight(8.)).min(reach);
+        (
+            start.lerp(eye, self.reach) + Vec3::Y * ((1. - self.reach) * 0.41),
+            focus,
+        )
     }
-    (eye, focus)
 }
 
 fn around(joint: Vec3, transform: Mat4) -> Mat4 {
     Mat4::from_translation(joint) * transform * Mat4::from_translation(-joint)
 }
-fn person(part: &Part, game: &Game, kid: bool, sitting: bool) -> [Mat4; 15] {
+fn child_pose(part: &Part, game: &Game, sitting: bool) -> [Mat4; 15] {
     let mut bones = [Mat4::IDENTITY; 15];
     let pivots = part.joints;
     let time = game.clock;
-    let sway = (time * 2.8).sin();
-    let stride = if kid || !game.grounded || game.screen != Screen::Play {
-        0.
+    let talk = game.screen == Screen::Talk;
+    let excited = game.sail_time > 0. || game.save.kite == 2;
+    let gaze = if sitting || excited { -0.36 } else { -0.09 };
+    let nod = if talk {
+        0.073 * (time * 5.6).sin()
     } else {
-        (game.speed / 4.9).min(1.)
+        0.035 * (time * 2.4).sin()
     };
-    let run = game.phase.sin() * stride;
-    let listen =
-        !kid && game.bottle.is_some() && game.speed < 0.01 && game.grounded && time % 9. > 6.4;
-    let arms = if sitting {
-        [if kid { -1.13 } else { 0.1 }, 0.08]
-    } else if kid {
-        [-0.17 - 0.14 * sway, 0.09]
-    } else if game.climbing {
-        [
-            -2.5 + 0.55 * game.phase.sin(),
-            -2.5 - 0.55 * game.phase.sin(),
-        ]
-    } else if game.glide {
-        [-2.862, -2.862]
-    } else if game.shove > 0. || game.pulse > 0. {
-        [-1.5, -1.56]
-    } else if listen {
-        [-0.15, -2.07]
-    } else if !game.grounded {
-        [-1.24, 0.55]
-    } else {
-        [0.84 * run, -0.84 * run]
-    };
-    let head = if listen {
-        Mat4::from_rotation_z(0.26) * Mat4::from_rotation_y(-0.52)
-    } else {
-        Mat4::from_rotation_x(if sitting || game.sail_time > 0. {
-            -0.28
-        } else {
-            -0.08 * stride
-        }) * Mat4::from_rotation_y(0.12 * sway * (1. - stride))
-    };
-    bones[1] = around(pivots[1], head);
-    for side in 0..2 {
-        let sign = 1. - side as f32 * 2.;
-        let swing = run * sign;
-        let hip = if sitting {
-            -1.57
-        } else if game.climbing {
-            -0.65 + sign * game.phase.sin() * 0.48
-        } else if !game.grounded {
-            0.15 + 0.16 * sign
-        } else {
-            -0.25 * stride - 0.86 * swing
-        };
-        let knee = if sitting {
-            1.55 + 0.2 * sway * sign
-        } else if game.climbing {
-            1.2
-        } else if !game.grounded {
-            0.55
-        } else {
-            (0.25 + 0.83 * (-game.phase.cos() * sign).max(0.)) * stride
-        };
-        bones[side + 2] = around(pivots[side + 2], Mat4::from_rotation_x(arms[side]));
-        bones[side + 4] = around(pivots[side + 4], Mat4::from_rotation_x(hip));
-        bones[side + 8] = bones[side + 4] * around(pivots[side + 8], Mat4::from_rotation_x(knee));
-    }
-    bones[6] = around(
-        pivots[6],
-        Mat4::from_rotation_x(0.13 * (time * 5.2).sin() + 0.15 * stride)
-            * Mat4::from_rotation_y(0.16 * sway),
+    let twist = Mat4::from_rotation_y(0.1 * (time * 1.8).sin());
+    bones[1] = around(
+        pivots[1],
+        twist
+            * Mat4::from_rotation_x(gaze + nod)
+            * Mat4::from_rotation_z(0.085 * (time * 2.1).cos()),
     );
-    bones[7] = if listen {
-        Mat4::from_translation(vec3(-0.253, 1.34, 0.254) - pivots[7])
-    } else if game.pulse > 0. {
-        Mat4::from_translation(vec3(-0.25, 1.02, 0.61) - pivots[7])
-    } else {
-        around(pivots[7], Mat4::from_rotation_x(0.15 * sway))
-    };
-    let eyes = if time % 4. < 0.115 || game.screen == Screen::Finale {
-        11
-    } else {
-        10
-    };
-    let mouth = if listen {
-        14
-    } else if sitting || game.sail_time > 0. {
+    for side in 0..2 {
+        let sign = 1. - 2. * side as f32;
+        let wave = if talk && side == 0 {
+            -1.2 - 0.55 * (time * 4.).sin()
+        } else {
+            -0.13 + sign * 0.09 * (time * 2.6).sin()
+        };
+        bones[side + 2] = around(
+            pivots[side + 2],
+            Mat4::from_rotation_x(if sitting && side == 0 { -1.18 } else { wave }),
+        );
+        if sitting {
+            bones[side + 4] = around(pivots[side + 4], Mat4::from_rotation_x(-1.51));
+            bones[side + 8] = bones[side + 4]
+                * around(
+                    pivots[side + 8],
+                    Mat4::from_rotation_x(1.54 + sign * 0.4 * (time * 3.8).cos()),
+                );
+        }
+    }
+    let eyes = if time % 3.3 < 0.14 || sitting { 11 } else { 10 };
+    let mouth = if talk && (time * 12.).sin() > 0.3 {
         13
-    } else {
+    } else if excited || talk {
         12
+    } else {
+        14
     };
     for index in 10..15 {
         bones[index] = if index == eyes || index == mouth {
@@ -238,8 +229,8 @@ fn person(part: &Part, game: &Game, kid: bool, sitting: bool) -> [Mat4; 15] {
     bones
 }
 impl View {
-    pub fn new(game: &Game) -> Self {
-        let trees = flora();
+    pub fn new(game: &Game, lite: bool) -> Self {
+        let trees = crate::landscape::grove();
         let tufts = (0..1800)
             .filter_map(|index| {
                 let point = ring(seed(index + 309) * TAU).xz() * (seed(index + 137).sqrt() * 43.);
@@ -260,7 +251,13 @@ impl View {
             );
         }
         let mut shadow = Shape::default();
-        shadow.gem(Vec3::ZERO, vec3(0.48, 0.007, 0.34), 10, 0x765862);
+        shadow.quad(
+            vec3(-1., 0., -1.),
+            vec3(-1., 0., 1.),
+            vec3(1., 0., 1.),
+            vec3(1., 0., -1.),
+            0xffffff,
+        );
         let mut shard = Shape::default();
         shard.gem(Vec3::ZERO, vec3(0.24, 0.58, 0.24), 6, 0xffbf2c);
         shard.gem(Vec3::ZERO, vec3(0.36, 0.12, 0.36), 6, 0xfffbbc);
@@ -296,20 +293,26 @@ impl View {
             geo.block(Vec3::ZERO, Vec3::ONE, color);
             Part::from(geo)
         };
+        let mut light = crate::sun::LightMap::new();
+        light.add(&poles);
+        light.foliage(&trees);
+        let districts = std::array::from_fn(|zone| {
+            let near = district(game, zone, true);
+            light.add(&near);
+            [district(game, zone, false).into(), near.into()]
+        });
         Self {
-            batch: Batch::new(),
-            sky: sky().into(),
+            batch: Batch::new(light),
+            camera: Default::default(),
+            motion: Default::default(),
+            acting: Default::default(),
+            sky: crate::landscape::horizon().into(),
             sea: sea().into(),
             reefs: reefs().into(),
             land: terrain().into(),
             paths: routes().into(),
             waterfall: falls().into(),
-            districts: std::array::from_fn(|zone| {
-                [
-                    district(game, zone, false).into(),
-                    district(game, zone, true).into(),
-                ]
-            }),
+            districts,
             board: board().into(),
             rotor: props::rotor().into(),
             wheel: props::wheel().into(),
@@ -317,14 +320,13 @@ impl View {
             sail: props::sail().into(),
             whale: props::whale().into(),
             crab: props::crab().into(),
-            traveler: Shape::model("traveler").into(),
-            child: Shape::model("child").into(),
+            traveler: Shape::courier(lite).into(),
+            child: Shape::actor("minnow", lite).into(),
+            skipper: Shape::actor("skipper", lite).into(),
             wing: Shape::model("wing").into(),
             shadow: shadow.into(),
             shard: shard.into(),
-            tree: props::tree().into(),
-            far: far_tree().into(),
-            proxies: Vec::with_capacity(128),
+            leaves: crate::landscape::leaf_card().into(),
             grass: [meadow(false).into(), meadow(true).into()],
             trees,
             poles: poles.into(),
@@ -334,21 +336,45 @@ impl View {
             step: step.into(),
             ledge: ledge.into(),
             flags: flags.into(),
-            instances: Vec::with_capacity(64),
+            instances: Vec::with_capacity(160),
             tufts,
             rope: ladder(game).into(),
         }
     }
+    #[cfg(not(target_os = "emscripten"))]
+    pub fn settle(&mut self, game: &mut Game) {
+        self.camera = Default::default();
+        self.motion = Default::default();
+        self.acting = Default::default();
+        let clock = game.clock;
+        for step in 0..36 {
+            game.clock = clock - (36 - step) as f32 / 60.;
+            let face = self.acting.sample(game);
+            self.motion.sample(
+                game,
+                &self.traveler.joints,
+                game.screen == Screen::Finale && game.page > 0,
+                face.head,
+                face.listen,
+            );
+        }
+        game.clock = clock;
+    }
     pub fn draw(&mut self, game: &Game) -> Stats {
-        let (eye, target) = camera(game);
+        let (eye, target) = self.camera.camera(game);
         let direction = (target - eye).normalize();
         let projection = Mat4::perspective_rh(53_f32.to_radians(), 4. / 3., 0.08, 320.);
         let camera = Mat4::look_at_rh(eye, target, Vec3::Y);
         let time = game.time;
         self.batch
-            .begin(projection * camera, eye, time, game.sunset);
+            .begin(projection * camera, eye, game.clock, game.sunset);
+        let face = self.acting.sample(game);
+        self.batch.expression(&face);
         let mut frame = Frame {
             batch: &mut self.batch,
+            allowance: 17200
+                + self.traveler.tris.saturating_sub(2000)
+                + self.child.tris.saturating_sub(1200),
             stats: Stats::default(),
             eye,
             direction,
@@ -359,38 +385,53 @@ impl View {
             None
         };
         let poses = &mut self.instances;
-        let sitting = game.screen == Screen::Finale && game.page > 0;
-        let stride = if game.grounded && game.screen == Screen::Play {
-            game.speed.min(5.) * 0.016
+        let reunion = game.screen == Screen::Finale && game.page == 1;
+        let sitting = game.screen == Screen::Finale && game.page > 1;
+        let courier =
+            self.motion
+                .sample(game, &self.traveler.joints, sitting, face.head, face.listen);
+        let hero = courier.model.transform_point3(Vec3::ZERO);
+        if !reunion {
+            frame.send(&self.traveler, &[courier.model], Some(&courier.bones), 11);
         } else {
-            0.
-        };
-        let hero = if sitting {
-            vec3(-0.5, 2.34, 58.)
-        } else {
-            game.pos + Vec3::Y * (stride * game.phase.sin().abs() + 0.012)
-        };
-        let rotation = if sitting { PI } else { PI - game.facing };
-        let pose_hero = pose(hero, rotation, 1.);
-        frame.send(
-            &self.traveler,
-            &[pose_hero],
-            Some(&person(&self.traveler, game, false, sitting)),
-            6,
-        );
-        if game.glide && !sitting {
-            frame.at(
-                &self.wing,
-                pose_hero
-                    * Mat4::from_translation(vec3(0., 1.51, 0.16))
-                    * Mat4::from_rotation_z(0.045 * (time * 2.2).sin()),
-                6,
+            let mut bones = [Mat4::IDENTITY; 15];
+            let pivots = self.skipper.joints;
+            let beat = (game.clock * 2.).sin();
+            bones[1] = around(
+                pivots[1],
+                Mat4::from_rotation_x(0.24 + 0.064 * beat)
+                    * Mat4::from_rotation_y(0.06 + beat * 0.18)
+                    * Mat4::from_rotation_z(0.118),
             );
+            bones[2] = around(pivots[2], Mat4::from_rotation_x(-0.12 + beat * 0.05));
+            bones[3] = around(
+                pivots[3],
+                Mat4::from_rotation_x(-0.78) * Mat4::from_rotation_z(-0.28),
+            );
+            frame.send(
+                &self.skipper,
+                &[pose(vec3(1.12, 3., 53.63), -0.218, 1.)],
+                Some(&bones),
+                13,
+            );
+        }
+        if game.glide && !sitting {
+            frame.at(&self.wing, courier.wing, 6);
         }
         let distance = eye.distance(KID);
         if distance < 23. && frame.visible(KID, 3.) {
-            let child = if sitting { vec3(0.76, 2.43, 58.) } else { KID };
-            let angle = if sitting {
+            let child = if sitting {
+                vec3(0.76, 2.56, 58.)
+            } else if reunion {
+                vec3(0.39, 3., 53.99)
+            } else {
+                KID
+            };
+            let angle = if reunion {
+                0.52
+            } else if game.screen == Screen::Talk && game.story == Story::Hello {
+                PI + 0.88
+            } else if sitting {
                 PI
             } else {
                 PI - bearing((hero - child).xz())
@@ -398,33 +439,12 @@ impl View {
             frame.send(
                 &self.child,
                 &[pose(child, angle, 1.)],
-                Some(&person(&self.child, game, true, sitting)),
-                6,
+                Some(&child_pose(&self.child, game, sitting)),
+                12,
             );
         }
-        if !sitting {
-            let floor = game.surface(hero.xz());
-            poses.clear();
-            if floor > 0. && !game.climbing {
-                poses.push(pose(vec3(hero.x, floor + 0.115, hero.z), 0., 1.));
-            }
-            if distance < 23. {
-                poses.push(pose(KID + Vec3::Y * 0.042, 0., 0.87));
-            }
-            for wheel in WHEELS {
-                if wheel.distance(eye) < 20. {
-                    poses.push(pose(wheel + Vec3::Y * 0.044, 0., 0.65));
-                }
-            }
-            if eye.distance(BELLS[2]) < 34. {
-                for index in 0..3 {
-                    poses.push(pose(crab(index, time) + Vec3::Y * 0.04, 0., 1.4));
-                }
-            }
-            frame.send(&self.shadow, poses, None, 0);
-        }
         frame.fixed(&self.land, 7);
-        frame.fixed(&self.paths, 0);
+        frame.fixed(&self.paths, 10);
         let centers = [vec3(0., 4., 43.), MILL, BELLS[1], vec3(55., 3., 8.), SPIRE];
         for (zone, center) in centers.iter().enumerate() {
             if !frame.visible(*center, [20., 19., 27., 18., 22.][zone]) {
@@ -467,16 +487,30 @@ impl View {
         }
         if eye.distance(BELLS[2]) < 34. {
             poses.clear();
-            for (index, flip) in game.flip.iter().enumerate() {
-                let spot = crab(index, time);
-                let mut transform = pose(spot, -FRAC_PI_2, 1.);
-                if *flip > 0. {
-                    transform = pose(spot + Vec3::Y * 0.7, -FRAC_PI_2, 1.)
-                        * Mat4::from_rotation_z(PI + 0.12 * (time * 20.).sin());
+            for flipped in [false, true] {
+                poses.clear();
+                for (index, flip) in game.flip.iter().enumerate() {
+                    if (*flip > 0.) != flipped {
+                        continue;
+                    }
+                    let spot = crab(index, time);
+                    let angle = if flipped {
+                        ((*flip / 0.28).clamp(0., 1.)) * PI
+                    } else {
+                        0.
+                    };
+                    let hop = (0.52 * (1. - angle.cos()) + 0.28 * angle.sin()).max(0.);
+                    poses.push(
+                        pose(spot + Vec3::Y * hop, -FRAC_PI_2, 1.) * Mat4::from_rotation_z(angle),
+                    );
                 }
-                poses.push(transform);
+                frame.send(
+                    &self.crab,
+                    poses,
+                    Some(&crate::crab::pose(time, flipped)),
+                    0,
+                );
             }
-            frame.send(&self.crab, poses, None, 0);
             poses.clear();
             for tile in &game.tiles {
                 if tile.kind == Tile::Reef {
@@ -558,7 +592,8 @@ impl View {
             }
         }
         frame.send(&self.shard, poses, None, 5);
-        if distance < 32. {
+        if distance < 32. && !reunion && (game.screen != Screen::Talk || game.story == Story::Hope)
+        {
             let offset = if sitting {
                 vec3(3.7, 6.2 + 0.4 * game.clock.sin(), -8.)
             } else {
@@ -666,21 +701,29 @@ impl View {
         frame.at(&self.sea, Mat4::from_translation(Vec3::Y * game.tide()), 2);
         frame.at(&self.sky, Mat4::from_translation(eye), 4);
         poses.clear();
-        self.proxies.clear();
-        for (index, point) in self.trees.iter().enumerate() {
-            if !frame.visible(*point, 4.) || between(eye.xz(), hero.xz(), point.xz()) <= 1.9 {
+        let yaw = bearing(direction.xz());
+        for plant in &self.trees {
+            let at = plant.at;
+            let radius = plant.height;
+            let relative = at - eye;
+            if relative.length_squared() > if plant.tile < 2 { 91. * 91. } else { 32. * 32. }
+                || !frame.visible(at + Vec3::Y * radius * 0.5, radius * 0.68)
+            {
                 continue;
             }
-            let transform = pose(*point, index as f32, 0.76 + seed(index) * 0.49);
-            if poses.len() < 16 && point.distance_squared(eye) < 640. {
-                poses.push(transform);
-            } else {
-                self.proxies.push(transform);
+            if relative.length_squared() < 100.
+                && between(eye.xz(), hero.xz(), at.xz()) < radius * 0.56 + 0.55
+                && at.y + radius > hero.y + 0.64
+            {
+                continue;
+            }
+            poses.push(plant.matrix(yaw));
+            if poses.len() == 128 {
+                break;
             }
         }
+        frame.decorate(&self.leaves, poses, 8);
         frame.decorate(&self.reefs, &[Mat4::IDENTITY], 0);
-        frame.decorate(&self.tree, poses, 1);
-        frame.decorate(&self.far, &self.proxies, 1);
         for (level, grass) in self.grass.iter().enumerate() {
             poses.clear();
             for &(spot, transform) in &self.tufts {
@@ -699,6 +742,27 @@ impl View {
                 }
             }
             frame.decorate(grass, poses, 1);
+        }
+        if !sitting && !reunion {
+            let floor = game.surface(hero.xz());
+            poses.clear();
+            if floor > 0. && !game.climbing {
+                let offset = if hero.xz().length() < 40. {
+                    0.116
+                } else {
+                    0.055
+                };
+                poses.push(pose(vec3(hero.x, floor + offset, hero.z), 0., 1.));
+            }
+            if distance < 23. {
+                poses.push(pose(KID + Vec3::Y * 0.052, 0., 0.87));
+            }
+            if eye.distance(BELLS[2]) < 34. {
+                for index in 0..3 {
+                    poses.push(pose(crab(index, time) + Vec3::Y * 0.04, 0., 1.25));
+                }
+            }
+            frame.send(&self.shadow, poses, None, 9);
         }
         frame.batch.end();
         frame.stats

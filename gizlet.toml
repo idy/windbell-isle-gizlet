@@ -10,7 +10,7 @@ description = "Catch the wind in a bottle and glide across the island to ring th
 color = "#148DA8"
 icon = "store/icon.png"
 cover = "store/cover.png"
-screenshots = ["store/harbor.png", "store/mill.png", "store/falls.png", "store/tide.png"]
+screenshots = ["store/harbor.png", "store/story.png", "store/friend.png", "store/mill.png", "store/falls.png", "store/tide.png"]
 
 [names]
 zh-CN = "风铃屿"

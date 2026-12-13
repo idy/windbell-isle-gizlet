@@ -10,6 +10,7 @@ const MAX_POSES: usize = 32;
 const POSITION: u32 = gl::RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION;
 const NORMAL: u32 = gl::RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL;
 const COLOR: u32 = gl::RL_DEFAULT_SHADER_ATTRIB_LOCATION_COLOR;
+const TEXCOORD: u32 = gl::RL_DEFAULT_SHADER_ATTRIB_LOCATION_TEXCOORD;
 
 pub struct Model {
     array: u32,
@@ -23,6 +24,7 @@ fn attributes() {
     let stride = size_of::<Vertex>() as i32;
     for (slot, size, format, offset) in [
         (POSITION, 3, gl::RL_FLOAT, offset_of!(Vertex, pos)),
+        (TEXCOORD, 2, gl::RL_FLOAT, offset_of!(Vertex, uv)),
         (NORMAL, 3, gl::RL_FLOAT, offset_of!(Vertex, normal)),
         (COLOR, 4, gl::RL_UNSIGNED_BYTE, offset_of!(Vertex, rgba)),
     ] {
@@ -105,6 +107,16 @@ impl Drop for Model {
 struct Paint(u32);
 
 impl Paint {
+    fn load(file: &CStr) -> Self {
+        unsafe {
+            let mut texture = gl::LoadTexture(file.as_ptr());
+            assert_ne!(texture.id, 0, "Missing paint asset {file:?}");
+            gl::GenTextureMipmaps(&mut texture);
+            gl::SetTextureFilter(texture, gl::TextureFilter::TEXTURE_FILTER_TRILINEAR as i32);
+            gl::SetTextureWrap(texture, gl::TextureWrap::TEXTURE_WRAP_CLAMP as i32);
+            Self(texture.id)
+        }
+    }
     fn upload(size: usize, pixels: Vec<[u8; 4]>) -> Self {
         assert_eq!(pixels.len(), size * size);
         let width = size as i32;
@@ -142,6 +154,10 @@ impl Drop for Paint {
 
 struct Program {
     id: u32,
+    gaze: i32,
+    emotion: i32,
+    contours: i32,
+    sunlight: i32,
     view_projection: i32,
     poses: i32,
     joints: i32,
@@ -172,7 +188,14 @@ impl Program {
             .unwrap()
         };
         let vertex = source(include_str!("shaders/isle.vert"), "highp");
-        let fragment = source(include_str!("shaders/isle.frag"), "mediump");
+        let fragment = source(
+            concat!(
+                include_str!("shaders/face.glsl"),
+                "\n",
+                include_str!("shaders/isle.frag")
+            ),
+            "mediump",
+        );
         unsafe {
             let id = gl::rlLoadShaderProgram(vertex.as_ptr(), fragment.as_ptr());
             assert!(
@@ -182,7 +205,11 @@ impl Program {
             let location = |name: &CStr| gl::rlGetLocationUniform(id, name.as_ptr());
             Self {
                 id,
+                gaze: location(c"gaze"),
+                emotion: location(c"emotion"),
+                contours: location(c"contours[0]"),
                 view_projection: location(c"viewProjection"),
+                sunlight: location(c"sunlight"),
                 poses: location(c"poses[0]"),
                 joints: location(c"joints[0]"),
                 rigged: location(c"rigged"),
@@ -237,7 +264,12 @@ pub struct Batch {
     shader: Program,
     sky: Paint,
     water: Paint,
-    meadow: Paint,
+    coast: Paint,
+    grove: Paint,
+    courier: Paint,
+    minnow: Paint,
+    skipper: Paint,
+    sunlight: Paint,
     texture: u32,
     vertices: u32,
     mode: i32,
@@ -247,16 +279,21 @@ pub struct Batch {
 }
 
 impl Batch {
-    pub fn new() -> Self {
+    pub fn new(light: crate::sun::LightMap) -> Self {
         unsafe {
             assert!(gl::IsWindowReady());
             gl::rlActiveTextureSlot(0);
         }
         Self {
             shader: Program::new(),
-            sky: sky(),
+            sky: Paint::load(c"assets/paint/clouds.png"),
             water: water(),
-            meadow: meadow(),
+            coast: Paint::load(c"assets/paint/coast.png"),
+            grove: Paint::load(c"assets/paint/grove.png"),
+            courier: Paint::load(c"assets/paint/courier.png"),
+            minnow: Paint::load(c"assets/paint/minnow.png"),
+            skipper: Paint::load(c"assets/paint/skipper.png"),
+            sunlight: Paint(light.upload()),
             texture: 0,
             vertices: 0,
             mode: -1,
@@ -275,6 +312,9 @@ impl Batch {
             gl::rlEnableDepthTest();
             gl::rlEnableDepthMask();
             gl::rlEnableShader(self.shader.id);
+            gl::rlActiveTextureSlot(1);
+            gl::rlEnableTexture(self.sunlight.0);
+            Program::integer(self.shader.sunlight, 1);
             gl::rlActiveTextureSlot(0);
             self.texture = gl::rlGetTextureIdDefault();
             gl::rlEnableTexture(self.texture);
@@ -295,6 +335,30 @@ impl Batch {
             .matrices(self.shader.view_projection, &[view_projection]);
         self.vertices = 0;
         self.active = true;
+    }
+
+    pub fn expression(&self, face: &crate::expression::Expression) {
+        unsafe {
+            gl::rlSetUniform(
+                self.shader.contours,
+                face.contours.as_ptr().cast(),
+                Uniform::RL_SHADER_UNIFORM_VEC4 as i32,
+                6,
+            );
+        }
+        for (slot, value) in [
+            (self.shader.gaze, &face.gaze),
+            (self.shader.emotion, &face.emotion),
+        ] {
+            unsafe {
+                gl::rlSetUniform(
+                    slot,
+                    value.as_ptr().cast(),
+                    Uniform::RL_SHADER_UNIFORM_VEC4 as i32,
+                    1,
+                );
+            }
+        }
     }
 
     pub fn calls(&self, count: usize) -> usize {
@@ -321,7 +385,11 @@ impl Batch {
         let texture = match mode {
             2 | 3 => self.water.0,
             4 => self.sky.0,
-            7 => self.meadow.0,
+            0 | 7 | 9 | 10 => self.coast.0,
+            8 => self.grove.0,
+            11 => self.courier.0,
+            12 => self.minnow.0,
+            13 => self.skipper.0,
             _ => self.texture,
         };
         if self.texture != texture {
@@ -334,6 +402,12 @@ impl Batch {
         }
         if let Some(joints) = skin {
             self.shader.matrices(self.shader.joints, joints);
+        }
+        if mode == 9 {
+            unsafe {
+                gl::rlEnableColorBlend();
+                gl::rlDisableDepthMask();
+            }
         }
         if self.shader.instanced {
             for instances in poses.chunks(MAX_POSES) {
@@ -354,6 +428,12 @@ impl Batch {
                 unsafe { gl::rlDrawVertexArrayElements(0, model.count, ptr::null()) }
             }
         }
+        if mode == 9 {
+            unsafe {
+                gl::rlDisableColorBlend();
+                gl::rlEnableDepthMask();
+            }
+        }
     }
 
     pub fn end(&mut self) {
@@ -365,11 +445,14 @@ impl Batch {
             if !self.shader.instanced {
                 gl::rlDisableVertexBuffer();
                 gl::rlDisableVertexBufferElement();
-                for slot in [POSITION, NORMAL, COLOR] {
+                for slot in [POSITION, NORMAL, COLOR, TEXCOORD] {
                     gl::rlDisableVertexAttribute(slot);
                 }
             }
             gl::rlDisableTexture();
+            gl::rlActiveTextureSlot(1);
+            gl::rlDisableTexture();
+            gl::rlActiveTextureSlot(0);
             gl::rlDisableShader();
             gl::rlDisableDepthTest();
             gl::rlEnableBackfaceCulling();
@@ -446,31 +529,6 @@ impl Brush {
     }
 }
 
-fn meadow() -> Paint {
-    let mut grass = Brush::new(256, [205, 205, 201, 255]);
-    for (count, scale) in [(132, 32.0), (740, 9.0), (2600, 3.8)] {
-        for _ in 0..count {
-            let center = grass.point();
-            let axis = vec2(0.58 + 0.65 * grass.random(), grass.random() - 0.73) * scale;
-            let width = scale * (0.17 + 0.29 * grass.random());
-            let value = 2.0 * grass.random() - 0.92;
-            let tint = [
-                205.0 + value * 53.0,
-                205.0 + value * 30.0,
-                202.0 - value * 22.0,
-            ];
-            grass.stroke(center, axis, width, |pixel, _, weight| {
-                let opacity = (weight * 2.4).min(0.76);
-                for channel in 0..3 {
-                    let base = f32::from(pixel[channel]);
-                    pixel[channel] = (base + (tint[channel] - base) * opacity) as u8;
-                }
-            });
-        }
-    }
-    grass.finish()
-}
-
 fn water() -> Paint {
     let mut waves = Brush::new(256, [124, 0, 152, 0]);
     for (count, scale) in [(180, 23.0), (425, 8.0)] {
@@ -512,95 +570,4 @@ fn water() -> Paint {
         }
     }
     waves.finish()
-}
-
-fn sky() -> Paint {
-    let mut sky = Brush::new(1024, [0; 4]);
-    let center = Vec2::splat(512.0);
-    for (index, pixel) in sky.pixels.iter_mut().enumerate() {
-        let position = vec2((index % 1024) as f32, (index / 1024) as f32);
-        let radius_squared = position.distance_squared(center) / (481.0 * 481.0);
-        pixel[0] = (255.0 * radius_squared * (0.68 + 0.32 * radius_squared)) as u8;
-        let sun_distance = position.distance_squared(center - vec2(104.0, 410.0));
-        let blush = 1.9 * radius_squared * (1.0 - radius_squared);
-        let glow = if sun_distance < 145.0 {
-            1.0
-        } else {
-            0.78 / (1.0 + 0.00023 * sun_distance)
-        };
-        pixel[3] = (255.0 * glow.max(blush)) as u8;
-    }
-    for _ in 0..84 {
-        let outward = Vec2::from_angle(sky.random() * std::f32::consts::TAU);
-        let origin = center + outward * (304.0 + 161.0 * sky.random());
-        let length = 12.0 + 40.0 * sky.random();
-        let width = 0.8 + 2.3 * sky.random();
-        sky.stroke(
-            origin,
-            outward.perp() * length,
-            width,
-            |pixel, _, weight| {
-                pixel[1] = (195.0 * weight) as u8;
-                pixel[2] = 238;
-            },
-        );
-    }
-    for (count, scale, distance) in [(28, 14.0, 484.0), (13, 29.0, 451.0), (7, 48.0, 428.0)] {
-        for index in 0..count {
-            let angle = (index as f32 + sky.random() * 0.75) * std::f32::consts::TAU / count as f32;
-            let outward = Vec2::from_angle(angle);
-            let tangent = outward.perp();
-            let radius = scale * (0.67 + 0.53 * sky.random());
-            let base = center + outward * (distance - radius * 0.7 * sky.random());
-            let height = 0.32 + 1.54 * sky.random();
-            sky.stroke(
-                base,
-                tangent * radius * 2.62,
-                radius * 0.15,
-                |pixel, _, weight| {
-                    pixel[1] = (weight * 350.0) as u8;
-                    pixel[2] = 88;
-                },
-            );
-            for layer in 0..3 {
-                let lift = (2 - layer) as f32 * 0.54;
-                for step in -4..=4 {
-                    let offset = step as f32 * 0.52 + 0.32 * sky.random();
-                    let arch = (1.0 - 0.21 * offset * offset).max(0.0);
-                    let level = lift * height * arch + 0.22 * sky.random();
-                    let size = radius * (0.18 + 0.56 * arch) * (0.58 + 0.62 * sky.random());
-                    let origin = base + (tangent * offset - outward * level) * radius;
-                    let light = 0.18 + 0.27 * lift + 0.14 * sky.random();
-                    for tuft in 0..6 {
-                        let turn = Vec2::from_angle(sky.random() * std::f32::consts::TAU);
-                        let (point, span) = if tuft == 0 {
-                            (origin, size)
-                        } else {
-                            (
-                                origin + turn * (0.83 * size),
-                                size * (0.17 + 0.32 * sky.random()),
-                            )
-                        };
-                        sky.stroke(
-                            point,
-                            tangent * span,
-                            span * 0.93,
-                            |pixel, local, weight| {
-                                let facing = local.y - local.x * 0.53;
-                                let shade = if facing > weight + 0.02 { 0.42 } else { 0.0 };
-                                let tone = (255.0 * (light + shade + 0.16 * facing)) as u8;
-                                pixel[2] = if pixel[1] == 255 {
-                                    pixel[2].max(tone)
-                                } else {
-                                    tone
-                                };
-                                pixel[1] = 255;
-                            },
-                        );
-                    }
-                }
-            }
-        }
-    }
-    sky.finish()
 }

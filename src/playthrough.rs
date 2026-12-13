@@ -256,6 +256,11 @@ fn updraft(game: &mut Game) {
 fn upper_landing(game: &mut Game) {
     updraft(game);
     until(game, walk(UP), |state| state.pos.z <= -4.);
+    assert_eq!(game.hint(), game.local("B  收翼", "B  Fold"));
+    assert_eq!(
+        game.objective().1,
+        game.local("收翼，落到钟楼石台", "Fold your wing to land")
+    );
     fold(game);
     until(game, Keys::default(), |state| state.grounded);
     assert_eq!(game.save.safe, 8);
@@ -587,6 +592,7 @@ fn falls_miss_loses_bottle_then_early_launch_reaches_bell() {
     to_falls(&mut game);
     until(&mut game, walk(UP), |state| state.cue == Some(Cue::Splash));
     assert_eq!(game.pos, SAFE[4]);
+    assert_eq!(game.chosen, 1);
     assert_eq!(game.bottle, None);
     assert_eq!(game.stamina, 6.);
     climb_falls(&mut game);

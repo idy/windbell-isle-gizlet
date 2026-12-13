@@ -16,6 +16,8 @@ function showSaveStatus(problem) {
     saveStatus.hidden = !problem;
     if (problem === "restore") {
         saveStatus.textContent = chinese ? "部分存档无法读取。" : "Some saved progress could not be loaded.";
+    } else if (problem === "blocked") {
+        saveStatus.textContent = chinese ? "存档读取失败，已暂停保存。请刷新重试。" : "Couldn’t load save. Saving disabled. Reload to retry.";
     } else if (problem === "write") {
         saveStatus.textContent = chinese ? "进度尚未保存，正在重试…" : "Progress is unsaved. Retrying…";
     } else {
@@ -102,9 +104,13 @@ async function start() {
             game.addRunDependency("windbell-assets");
             Object.assign(game.ENV, {
                 GIZLET_APP_DIR: "/", GIZLET_SAVE_DIR: "/save", GIZLET_LANG: language, GIZLET_SWAP_AB: "0",
+                WIND_TOUCH: window.matchMedia("(pointer: coarse)").matches ? "1" : "0",
             });
-            attachSaves(game.FS, input.hosted ? input.storage : null, showSaveStatus);
-            loadAssets(game.FS).then(() => game.removeRunDependency("windbell-assets")).catch(showError);
+            const saves = attachSaves(game.FS, input.hosted ? input.storage : null, showSaveStatus);
+            Promise.all([saves, loadAssets(game.FS)]).then(([writable]) => {
+                if (!writable) game.ENV.WIND_SAVE_READ_FAILED = "1";
+                game.removeRunDependency("windbell-assets");
+            }).catch(showError);
         },
         preMainLoop() {
             if (!input.active()) return false;

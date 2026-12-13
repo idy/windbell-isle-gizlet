@@ -11,7 +11,12 @@ function encode(bytes) {
 
 function restore(fs, saved) {
     if (saved === null) return true;
-    const files = JSON.parse(saved);
+    let files;
+    try {
+        files = JSON.parse(saved);
+    } catch {
+        return false;
+    }
     if (!Array.isArray(files)) return false;
     const restored = new Set();
     for (const entry of files) {
@@ -21,25 +26,42 @@ function restore(fs, saved) {
         if (!file.startsWith(`${root}/`) || file.includes("\0") || file.includes("\\")) continue;
         const parts = file.slice(root.length + 1).split("/");
         if (parts.some(part => !part || part === ".." || part === ".")) continue;
+        let data;
         try {
-            const bytes = Uint8Array.from(atob(content), char => char.charCodeAt(0));
-            fs.mkdirTree(file.slice(0, file.lastIndexOf("/")));
-            fs.writeFile(file, bytes);
-            restored.add(file);
-        } catch {
+            data = atob(content);
+        } catch (error) {
+            if (file === `${root}/voyage.json`) throw error;
             continue;
         }
+        fs.mkdirTree(file.slice(0, file.lastIndexOf("/")));
+        fs.writeFile(file, Uint8Array.from(data, char => char.charCodeAt(0)));
+        restored.add(file);
     }
     return restored.size === files.length;
 }
 
-export function attachSaves(fs, hostStorage, report = () => {}) {
-    fs.mkdirTree(root);
+async function readSlot(hostStorage) {
+    const read = () => (hostStorage ?? window.localStorage).getItem(slot);
     try {
-        const storage = hostStorage ?? window.localStorage;
-        if (!restore(fs, storage.getItem(slot))) report("restore");
+        return read();
     } catch {
-        report("restore");
+        await new Promise(resolve => setTimeout(resolve, 100));
+        return read();
+    }
+}
+
+export async function attachSaves(fs, hostStorage, report = () => {}) {
+    fs.mkdirTree(root);
+    let damaged = null;
+    try {
+        const saved = await readSlot(hostStorage);
+        if (!restore(fs, saved)) {
+            damaged = saved;
+            report("restore");
+        }
+    } catch {
+        report("blocked");
+        return false;
     }
 
     function collect(directory, files) {
@@ -64,6 +86,10 @@ export function attachSaves(fs, hostStorage, report = () => {}) {
             const storage = hostStorage ?? window.localStorage;
             const files = [];
             collect(root, files);
+            if (damaged !== null) {
+                storage.setItem(`${slot}.recovery`, damaged);
+                damaged = null;
+            }
             if (files.length) storage.setItem(slot, JSON.stringify(files));
             else storage.removeItem(slot);
         } catch {
@@ -92,4 +118,5 @@ export function attachSaves(fs, hostStorage, report = () => {}) {
         },
     });
     window.addEventListener("pagehide", flush);
+    return true;
 }

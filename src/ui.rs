@@ -24,6 +24,7 @@ const CREAM: Color = Color::new(255, 251, 232, 255);
 const GOLD: Color = Color::new(255, 218, 128, 255);
 const NAVY: Color = Color::new(10, 45, 73, 255);
 const SEA: Color = Color::new(108, 246, 218, 255);
+const SHADOW: Color = Color::new(9, 26, 43, 184);
 const MIST: Color = Color::new(187, 223, 228, 255);
 
 type Point = [f32; 2];
@@ -33,6 +34,15 @@ const WHALE: Sprite = [192, 412, 96, 48];
 const STAR: Sprite = [288, 412, 32, 32];
 const COURSE: Sprite = [320, 412, 32, 32];
 const KEY: Sprite = [352, 412, 32, 32];
+const LONG_KEY: Sprite = [444, 136, 68, 44];
+const WIND_BELL: Sprite = [322, 136, 30, 44];
+const QUIET_BELL: Sprite = [292, 136, 30, 44];
+const WIND_SHARD: Sprite = [352, 136, 30, 44];
+const FULL_FLASK: Sprite = [254, 136, 38, 44];
+const EMPTY_FLASK: Sprite = [216, 136, 38, 44];
+const GYRO: Sprite = [192, 348, 64, 64];
+const ARROW: Sprite = [256, 348, 64, 64];
+const STAMINA: Sprite = [370, 400, 40, 8];
 const NEXT: Sprite = [384, 412, 32, 32];
 const FLOURISH: Sprite = [416, 396, 96, 48];
 const PAPER: Sprite = [0, 224, 512, 124];
@@ -202,6 +212,9 @@ impl Ui {
         let width = unsafe { ray::GetScreenWidth() }.max(1) as f32;
         let height = unsafe { ray::GetScreenHeight() }.max(1) as f32;
         self.scale = (width / 640.).min(height / 480.);
+        if panel.kind == 1 && self.scale > 1. {
+            self.scale = (self.scale * 0.72).max(1. + (self.scale - 1.) * 0.5);
+        }
         self.width = width / self.scale;
         self.height = height / self.scale;
         let budget = if matches!(panel.kind, 0 | 3 | 5) {
@@ -482,74 +495,143 @@ impl Ui {
         self.label(count, [left + 157., middle], 17., 33., CREAM);
     }
 
-    fn play(&mut self, panel: &Panel<'_>) {
-        let margin = 14.;
-        if panel.bearing.is_finite() {
-            let pivot = [self.width - 44., 42.];
-            self.icon([192, 348, 64, 64], pivot, 58.);
+    fn haze(&mut self, center: Point, width: f32, height: f32, opacity: u8) {
+        let tint = Color::new(255, 255, 255, opacity);
+        let edge = height * 0.84;
+        let offset = (width + edge) * 0.5;
+        if center[0] > width * 0.5 {
+            self.stamp(
+                [382, 136, 30, 44],
+                [center[0] - offset, center[1]],
+                [edge, height],
+                tint,
+            );
+        }
+        self.stamp([412, 136, 2, 44], center, [width, height], tint);
+        self.stamp(
+            [414, 136, 30, 44],
+            [center[0] + offset, center[1]],
+            [edge, height],
+            tint,
+        );
+    }
+
+    fn glyph_count(text: &str) -> usize {
+        text.chars()
+            .filter(|symbol| !symbol.is_whitespace())
+            .count()
+    }
+
+    fn floating_text(&mut self, text: &str, start: Point, size: f32, shadows: &mut usize) {
+        let cost = Self::glyph_count(text);
+        if cost <= *shadows {
+            self.left(text, [start[0] + 0.25, start[1] + 1.05], size, SHADOW);
+            *shadows -= cost;
+        }
+        self.left(text, start, size, Color::WHITE);
+    }
+
+    fn wind_chimes(&mut self, panel: &Panel<'_>) {
+        let level = 24.;
+        for index in 0..3 {
+            let rung = panel.order.contains(&index);
+            let chime = if rung { WIND_BELL } else { QUIET_BELL };
+            let sway = (panel.time * 1.8 - index as f32 * 0.55).sin();
+            let angle = if rung { -7. + 5. * sway } else { 2. * sway };
+            let pivot = [24. + index as f32 * 19., level];
             self.quad(
                 self.atlas,
-                self.source([256, 348, 64, 64]),
+                self.source(chime),
                 pivot,
-                [58., 58.],
+                [16., 23.5],
+                angle,
+                Color::WHITE,
+            );
+        }
+        let flask = if panel.full { FULL_FLASK } else { EMPTY_FLASK };
+        self.icon(flask, [88., level], 21.);
+        self.icon(WIND_SHARD, [111., level], 15.);
+        if panel.kite == 1 {
+            self.icon(WHALE, [163., level], 27.);
+        } else if panel.kite == 2 {
+            self.icon(WHALE, [162., level - 4.], 24.);
+            self.icon(WHALE, [171., level + 5.], 17.);
+        }
+        let count = ["0/3", "1/3", "2/3", "3/3"][usize::from(panel.shards.min(3))];
+        self.label(count, [133.25, level + 1.], 13., 27., SHADOW);
+        self.label(count, [133., level], 13., 27., Color::WHITE);
+    }
+
+    fn play(&mut self, panel: &Panel<'_>) {
+        if panel.bearing.is_finite() {
+            let pivot = [self.width - 35., 34.];
+            self.icon(GYRO, pivot, 47.);
+            self.quad(
+                self.atlas,
+                self.source(ARROW),
+                pivot,
+                [47., 47.],
                 panel.bearing.to_degrees(),
                 Color::WHITE,
             );
         }
-        if !panel.heading.is_empty() {
-            let width = (self.units(panel.heading) * 16. + 94.).min(self.width - 74.);
-            self.stamp(
-                [216, 136, 296, 44],
-                [width * 0.5, 78.],
-                [width, 35.],
-                Color::WHITE,
-            );
-            self.icon(COURSE, [margin + 11., 78.], 20.);
-            self.label(
-                panel.heading,
-                [margin + 27. + (width - 94.) * 0.5, 78.],
-                16.,
-                width - 94.,
-                CREAM,
-            );
-        }
+        let margin = 17.;
+        let units = self.units(panel.heading);
+        let size = 14_f32.min((self.width - 99.) / units.max(1.));
+        let extent = (units * size + margin - 12.).max(if panel.kite == 0 { 131. } else { 161. });
+        self.haze([extent * 0.5, 30.], extent, 127., 112);
         if panel.stamina < 1. {
-            let side = if panel.heading.is_empty() { 72. } else { 106. };
-            let bar = panel.stamina.clamp(0., 1.) * 134.;
+            let baseline = if panel.heading.is_empty() { 44. } else { 64. };
+            let bar = 109. * panel.stamina.clamp(0., 1.);
             let tint = if panel.stamina < 0.24 {
-                Color::new(255, 137, 91, 255)
+                Color::new(255, 174, 105, 255)
             } else {
                 SEA
             };
             self.stamp(
-                [0, 448, 150, 20],
-                [margin + 75., side],
-                [150., 20.],
+                [0, 448, 150, 18],
+                [margin + 54.5, baseline],
+                [115., 13.],
                 Color::WHITE,
             );
-            self.stamp(WHITE, [margin + 8. + bar * 0.5, side], [bar, 6.], tint);
+            self.stamp(STAMINA, [margin + bar * 0.5, baseline], [bar, 5.], tint);
         }
-        self.progress(panel, [margin, 36.]);
+        self.wind_chimes(panel);
+        let text_quads = [panel.heading, panel.hint, panel.body]
+            .into_iter()
+            .map(Self::glyph_count)
+            .sum::<usize>();
+        let prompt_quads = 5 * usize::from(!panel.hint.is_empty());
+        let toast_quads = 3 * usize::from(!panel.body.is_empty());
+        let mut shadows = self
+            .remaining
+            .saturating_sub(text_quads + prompt_quads + toast_quads);
+        self.floating_text(panel.heading, [margin, 49.], size, &mut shadows);
         if !panel.hint.is_empty() {
-            self.action(panel.hint);
+            self.action(panel.hint, &mut shadows);
         }
         if !panel.body.is_empty() {
-            let width = (self.units(panel.body) * 17. + 68.).clamp(154., self.width - 40.);
+            let units = self.units(panel.body);
+            let size = 15_f32.min((self.width - 74.) / units.max(1.));
+            let width = units * size;
             let center = [
                 self.width * 0.5,
-                self.height - if panel.hint.is_empty() { 44. } else { 88. },
+                self.height - if panel.hint.is_empty() { 34. } else { 61. },
             ];
-            self.stamp(TAG, center, [width, 43.], Color::WHITE);
-            self.icon(STAR, [center[0] - width * 0.5 + 23., center[1]], 17.);
-            self.icon(STAR, [center[0] + width * 0.5 - 23., center[1]], 17.);
-            self.label(panel.body, center, 17., width - 68., CREAM);
+            self.haze(center, width, 57., 139);
+            self.floating_text(
+                panel.body,
+                [center[0] - width * 0.5, center[1]],
+                size,
+                &mut shadows,
+            );
         }
     }
 
-    fn action(&mut self, hint: &str) {
+    fn action(&mut self, hint: &str, shadows: &mut usize) {
         let (primary, secondary) = hint.split_once("    ").unwrap_or((hint, ""));
         let mut parts = [("", "", 0., 0.); 2];
-        let gap = if secondary.is_empty() { 0. } else { 18. };
+        let gap = if secondary.is_empty() { 0. } else { 16. };
         let mut length = gap;
         for (part, command) in parts.iter_mut().zip([primary, secondary]) {
             let (button, verb) = match command.trim().split_once(' ') {
@@ -563,40 +645,35 @@ impl Ui {
             };
             let cap = if button.is_empty() {
                 0.
+            } else if button.len() == 1 {
+                28.
             } else {
-                (self.units(button) * 15. + 15.).max(28.) + 9.
+                self.units(button) * 13. + 21.
             };
-            let text = self.units(verb) * 18.;
+            let text = self.units(verb) * 15.;
             *part = (button, verb, cap, text);
             length += cap + text;
         }
-        let width = (length + 43.).clamp(113., self.width - 32.);
-        let right = self.width - 15.;
-        let middle = self.height - 37.;
-        let banner = if width < 205. { SHORT_TAG } else { TAG };
-        self.stamp(
-            banner,
-            [right - width * 0.5, middle],
-            [width, 46.],
-            Color::WHITE,
-        );
-        let fit = ((width - 43.) / length.max(1.)).min(1.);
-        let mut cursor = right - (width + length * fit) * 0.5;
+        let width = length.min(self.width - 48.);
+        let fit = width / length.max(1.);
+        let right = self.width - 21.;
+        let middle = self.height - 27.;
+        self.haze([right - width * 0.5, middle], width, 61., 122);
+        let mut cursor = right - width;
         for (button, verb, cap, text) in parts {
             if !button.is_empty() {
-                let diameter = (cap - 9.) * fit;
+                let diameter = (cap - 6.) * fit;
                 let center = [cursor + diameter * 0.5, middle];
-                self.stamp(KEY, center, [diameter, 28.], Color::WHITE);
-                self.label(
-                    button,
-                    center,
-                    if button.len() == 1 { 20. } else { 15. },
-                    diameter * 0.78,
-                    NAVY,
-                );
+                let (key, height, size) = if button.len() == 1 {
+                    (KEY, 22., 14.)
+                } else {
+                    (LONG_KEY, 25., 13.)
+                };
+                self.stamp(key, center, [diameter, height], Color::WHITE);
+                self.label(button, center, size, diameter * 0.82, Color::WHITE);
             }
             cursor += cap * fit;
-            self.left(verb, [cursor, middle], 18. * fit, CREAM);
+            self.floating_text(verb, [cursor, middle], 15. * fit, shadows);
             cursor += (text + gap) * fit;
         }
     }

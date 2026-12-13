@@ -1,7 +1,22 @@
 # Windbell Isle assets
 
-- The traveler, child and wing are original designs. Their editable Blender scenes and glTF exports are in the repository's art directory. The corresponding indexed GPU meshes are built from the compact single-influence data in models/. Each file stores a little-endian u32 pivot count, float32 XYZ pivots, a u32 vertex count and triangle vertices with float32 XYZ, sRGB bytes and one zero-based joint byte.
-- The harbor, landmarks, whale, crabs and vegetation are generated from geometry in src/props.rs and src/scenery.rs. The shader textures are painted procedurally at startup. Music and effects are synthesized by src/audio.rs.
-- The cover, title, map, ending and bottle icon use original Codex image generation for this project. The HUD atlas contains original game graphics. Store screenshots are rendered by the native game.
+- Editable Blender scenes and glTF exports live in art/. Each compact mesh starts with a little-endian u32 pivot count, float32 XYZ pivots and a u32 vertex count. Each vertex has float32 XYZ followed by sRGB bytes (wing) or float32 UV (actors), and a zero-based joint byte. At load time the courier receives normalized two-joint skin weights for the torso, elbow, hip, knee and scarf transitions.
+- Run `python3 art/courier.py` from the source checkout to rebuild both player meshes from the ring profiles, hair locks, draped cape and hand-placed UVs. Run `blender -b --factory-startup --python-exit-code 1 -P art/export_courier.py` with Blender 4.5 to rebuild the editable HD scene and GLB with its rig, atlas and eight actions.
+- The harbor, landmarks, whale, crabs and terrain use geometry from src/props.rs and src/scenery.rs. The sea and spray use a procedurally painted tile. A single sun projection bakes shade from the island meshes and vegetation during loading. Music and effects are synthesized by src/audio.rs.
+- Original artwork created with Codex image generation includes the cover, title, map, ending, bottle icon, actor textures in paint/, summer panorama in paint/clouds.png, material atlas in paint/coast.png and isolated plant sprites in paint/grove.png. The courier's 2048×2048 atlas places art/outfit.png at (0,0) and art/head.png at (0,1024). The HUD uses original graphics from store/ui.svg. Store screenshots come from the native game.
 - GizletSans-Bold.ttf is the unmodified Gizlet OS Runtime 1 typeface, sourced from the runtime font distribution mirrored by [gizlet/rustcraft](https://github.com/gizlet/rustcraft/tree/main/assets/fonts). SHA-256 2f182eb33467b60ebb9d7d3ee29a05648542556113162be036853f16fdbd9313. Its Atkinson Hyperlegible Next and Noto Sans CJK SC components use SIL OFL 1.1. Phosphor icons use MIT. See fonts/NOTICE.txt and the accompanying license files.
 - The runtime first checks GIZLET_FONT_DIR. The bundled copy supports desktops, the web player and handhelds without the system typeface.
+
+## CC0 character geometry
+
+Thanks to **VRoid Project / pixiv**, creators of the VRoid Studio base model おんなのこ１ロング, dedicated under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). See [the publisher's conditions for base models](https://vroid.pixiv.help/hc/en-us/articles/4402614652569) and the [exact archived VRM](https://github.com/GY19A/jev-stage/blob/14168affb0c187441c0fe5fe3e67fbaaa4b6d2cb/static/vrm/anime_girl.vrm). SHA-256 `6f7bd88c229e5eb5b4a789fb79bc8072d701cbe7a113f8cdc64c28e8032d7868`. The embedded VRM metadata also identifies this specific model as CC0.
+
+To reproduce the adaptation, run `python3 art/retarget.py path/to/anime_girl.vrm` before building the courier. The script samples the original 3D cheek and jaw cross sections in art/sections.json and converts 15 shape keys plus the neutral face into the compact control points in models/facial.rig. The game blends eyelid contours, brows, lips and jaw displacement. It adds its own gaze, blinking and action timing in src/expression.rs. Only the adapted data ships with the game.
+
+Minnow and his mother also use the CC0 base. Minnow keeps the decimated head and body topology, reshaped around the cheeks, chin, clothing and shoes. His straw hat and hair are original. The skipper uses retargeted body geometry and reshaped facial contours. The authoring scripts build portable and detailed variants. Use Blender 4.5 and pass the same downloaded VRM to all three commands. The build directory holds intermediate body meshes.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P art/minnow_body.py -- "$VRM" "$BUILD_DIR"
+blender -b --factory-startup --python-exit-code 1 -P art/minnow.py -- "$VRM" "$BUILD_DIR"
+blender -b --factory-startup --python-exit-code 1 -P art/skipper.py -- "$VRM" assets/paint/skipper.png .
+```

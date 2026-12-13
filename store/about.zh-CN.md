@@ -18,4 +18,6 @@
 
 ## 制作
 
-idy 制作，使用 Rust、raylib、Blender 和 Gizlet 设备输入库。角色与环境为原创模型，配乐与铃声实时合成，插画使用 Codex 生图制作。字体采用 Gizlet Sans。
+idy 制作，使用 Rust、raylib、Blender 和 Gizlet 设备输入库。配乐与铃声实时合成，插画和角色贴图使用 Codex 生图制作。字体采用 Gizlet Sans。
+
+小旅人的脸部轮廓与表情、小满和妈妈的人物网格，均改编自 VRoid Project / pixiv 的 VRoid Studio 基础模型「おんなのこ１ロング」（CC0 1.0）。感谢原作者。

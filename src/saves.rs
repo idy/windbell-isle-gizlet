@@ -11,11 +11,12 @@ use std::{
 use std::{sync::mpsc, thread};
 
 pub struct Writer {
+    read_failed: bool,
     failed: Arc<AtomicBool>,
     #[cfg(not(target_arch = "wasm32"))]
     channel: Option<(mpsc::Sender<Save>, thread::JoinHandle<()>)>,
     #[cfg(target_arch = "wasm32")]
-    directory: PathBuf,
+    directory: Option<PathBuf>,
 }
 fn directory() -> PathBuf {
     if let Some(path) = env::var_os("GIZLET_SAVE_DIR") {
@@ -29,6 +30,22 @@ fn directory() -> PathBuf {
     });
     path
 }
+fn load(mut read: impl FnMut() -> io::Result<Vec<u8>>) -> io::Result<Save> {
+    let bytes = match read() {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Save::default()),
+        Err(_) => {
+            #[cfg(not(target_arch = "wasm32"))]
+            thread::sleep(std::time::Duration::from_millis(50));
+            read()?
+        }
+    };
+    let save: Save = serde_json::from_slice(&bytes)?;
+    if !save.valid() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(save)
+}
 fn persist(folder: &Path, save: &Save) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let temp = folder.join("voyage.tmp");
@@ -37,19 +54,21 @@ fn persist(folder: &Path, save: &Save) -> io::Result<()> {
 }
 impl Writer {
     pub fn open(check: bool) -> (Self, Save) {
-        let folder = directory();
-        let save = if check {
-            Save::default()
+        Self::open_in(directory(), check)
+    }
+    fn open_in(folder: PathBuf, check: bool) -> (Self, Save) {
+        let loaded = if check {
+            Ok(Save::default())
+        } else if cfg!(target_arch = "wasm32") && env::var_os("WIND_SAVE_READ_FAILED").is_some() {
+            Err(io::ErrorKind::PermissionDenied.into())
         } else {
-            fs::read(folder.join("voyage.json"))
-                .ok()
-                .and_then(|text| serde_json::from_slice(&text).ok())
-                .filter(Save::valid)
-                .unwrap_or_default()
+            load(|| fs::read(folder.join("voyage.json")))
         };
+        let read_failed = loaded.is_err();
+        let writable = !check && !read_failed;
         let failed = Arc::new(AtomicBool::new(false));
         #[cfg(not(target_arch = "wasm32"))]
-        let channel = (!check).then(|| {
+        let channel = writable.then(|| {
             let (sender, receiver) = mpsc::channel::<Save>();
             let status = failed.clone();
             let handle = thread::spawn(move || {
@@ -61,19 +80,25 @@ impl Writer {
         });
         (
             Self {
+                read_failed,
                 failed,
                 #[cfg(not(target_arch = "wasm32"))]
                 channel,
                 #[cfg(target_arch = "wasm32")]
-                directory: folder,
+                directory: writable.then_some(folder),
             },
-            save,
+            loaded.unwrap_or_default(),
         )
+    }
+    pub fn read_failed(&self) -> bool {
+        self.read_failed
     }
     pub fn write(&self, save: &Save) {
         #[cfg(target_arch = "wasm32")]
-        self.failed
-            .store(persist(&self.directory, save).is_err(), Ordering::Relaxed);
+        if let Some(folder) = &self.directory {
+            self.failed
+                .store(persist(folder, save).is_err(), Ordering::Relaxed);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some((sender, _)) = &self.channel {
             if sender.send(save.clone()).is_err() {
@@ -92,5 +117,59 @@ impl Drop for Writer {
             drop(sender);
             let _ = handle.join();
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retries_a_read_error_before_starting_a_journey() {
+        let progress = Save {
+            begun: true,
+            taught: true,
+            order: vec![2, 1],
+            safe: 6,
+            ..Save::default()
+        };
+        let mut attempts = [
+            Err(io::ErrorKind::Interrupted.into()),
+            Ok(serde_json::to_vec(&progress).unwrap()),
+        ]
+        .into_iter();
+        assert_eq!(load(|| attempts.next().unwrap()).unwrap(), progress);
+        assert!(load(|| Err(io::ErrorKind::PermissionDenied.into())).is_err());
+    }
+
+    #[test]
+    fn protects_invalid_voyages_and_allows_first_saves() -> io::Result<()> {
+        let folder = env::temp_dir().join(format!("windbell-save-{}", std::process::id()));
+        fs::create_dir(&folder)?;
+        let file = folder.join("voyage.json");
+        let journey = Save {
+            begun: true,
+            ..Save::default()
+        };
+        let invalid = Save {
+            order: vec![1, 1],
+            ..journey.clone()
+        };
+        for bytes in [b"{".to_vec(), serde_json::to_vec(&invalid)?] {
+            fs::write(&file, &bytes)?;
+            let (writer, _) = Writer::open_in(folder.clone(), false);
+            assert!(writer.read_failed());
+            writer.write(&journey);
+            drop(writer);
+            assert_eq!(fs::read(&file)?, bytes);
+        }
+        fs::remove_file(&file)?;
+        let (writer, _) = Writer::open_in(folder.clone(), false);
+        assert!(!writer.read_failed());
+        writer.write(&journey);
+        drop(writer);
+        assert_eq!(load(|| fs::read(&file))?, journey);
+        fs::remove_file(file)?;
+        fs::remove_dir(folder)
     }
 }

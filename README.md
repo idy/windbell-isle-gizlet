@@ -37,9 +37,11 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-The native capture mode renders actual game frames in a hidden window without reading or replacing your save. Set `WIND_CAPTURE` to an output directory and optionally set `WIND_SIZE=640x480` or `GIZLET_LANG=en`. The default 1024×768 captures named harbor, mill, falls and tide supply the Store screenshots.
+The native capture mode renders actual game frames in a hidden window without reading or replacing your save. Set `WIND_CAPTURE` to an output directory and optionally set `WIND_SIZE=640x480` or `GIZLET_LANG=en`. The default 1024×768 captures named harbor, story, friend, mill, falls and tide supply the Store screenshots. With `WIND_REEL=1` capture mode writes a 30 Hz animation review sequence of raw RGBA frames instead of PNGs.
 
-Set `WIND_PROFILE=3600` to sample each camera for 3,600 frames after 30 warm-up frames, including the first 18 frames of opening the map. Use the Runtime 1 gizlet-run wrapper on the handheld with the package as working directory. Compare average and worst frame time including EndDrawing with 16.8 ms and 18 ms and check for periodic spikes. Desktop hidden runs check submissions only. The world uses a 448×336 framebuffer and static indexed geometry. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices.
+Set `WIND_PROFILE=3600` to sample each camera for 3,600 frames after 30 warm-up frames, including the first 18 frames of opening the map. Use the Runtime 1 gizlet-run wrapper on the handheld with the package as working directory. Compare average and worst frame time including EndDrawing with 16.8 ms and 18 ms and check for periodic spikes. Desktop hidden runs check submissions only.
+
+Gizlet OS uses a 448×336 framebuffer, static indexed geometry, and a 1,984-triangle courier. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices. The web player renders at 1024×768 and the desktop at 1792×1344 with more detailed character meshes. Use `WIND_LITE=1` to capture the portable rendering path on desktop. Profiling automatically selects this path.
 
 ## Packages
 
@@ -58,7 +60,8 @@ The packages in `dist/` include a manifest, application files and SHA-256 checks
 
 - `src/game.rs`, `src/world.rs` and `src/playthrough.rs` hold the story, controls, collisions and input-driven routes.
 - `src/main.rs`, `src/ui.rs`, `src/saves.rs` and `src/audio.rs` handle the game loop, interface, storage and audio.
-- `src/mesh.rs`, `src/props.rs`, `src/scenery.rs`, `src/render.rs`, `src/gpu.rs` and `src/shaders/` build and draw the island.
+- `src/motion.rs`, `src/expression.rs` and `src/crab.rs` animate the characters with pose blending, arm IK, foot placement and a retargeted face rig.
+- `src/mesh.rs`, `src/props.rs`, `src/scenery.rs`, `src/landscape.rs`, `src/sun.rs`, `src/render.rs`, `src/gpu.rs` and `src/shaders/` build, light and draw the island.
 - `art/` contains the Blender scenes and GLB exports. The game loads the compact assets in `assets/`.
 - `gizlet.toml`, `store/`, `scripts/` and `web/` describe and build the three storefront packages.
 

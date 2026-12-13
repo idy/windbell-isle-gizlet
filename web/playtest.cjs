@@ -77,6 +77,7 @@ async function play(browser, origin, hosted) {
         assert.equal(await frame.evaluate(() => origin === "null"), hosted);
         assert.equal(await frame.evaluate(() => Module.FS.cwd()), "/");
         assert.equal(await frame.evaluate(() => Module.ENV.GIZLET_SAVE_DIR), "/save");
+        assert.equal(await frame.evaluate(() => Module.ENV.WIND_TOUCH), "0");
         assert.ok(await frame.evaluate(() => Module.canvas.getContext("webgl2") && !Module.canvas.getContext("webgl2").isContextLost()));
         assert.ok(await frame.evaluate(() => Module.FS.readdir("/assets").length > 2));
         await observeInput(frame);
@@ -104,6 +105,12 @@ async function play(browser, origin, hosted) {
     await frame.evaluate(() => allowWrites());
     await checkAutosave(page, frame, hosted, false);
     await warning.waitFor({ state: "hidden" });
+    const recovery = await page.evaluate(({ hosted, slot }) => {
+        const key = `${slot}.recovery`;
+        return hosted ? JSON.parse(localStorage.getItem("player"))[key] : localStorage.getItem(key);
+    }, { hosted, slot });
+    if (hosted) assert.match(recovery, /broken\.bin/);
+    else assert.equal(recovery, "[");
 
     for (let line = 0; line < 3; line++) await press("Enter", "a");
     await press("u", "y");
@@ -134,6 +141,47 @@ async function play(browser, origin, hosted) {
     console.log(`Passed ${hosted ? "sandboxed" : "standalone"} WebGL 2, input, resize, save recovery, retry, first wind and reload checks`);
 }
 
+async function checkReadFailures(browser, origin) {
+    const page = await browser.newPage({ hasTouch: true, isMobile: true, locale: "en-US" });
+    const progress = JSON.stringify({
+        begun: true, taught: true, bridge: false, order: [2, 1], shards: 4, kite: 0, finished: false, safe: 6,
+    });
+    const saved = JSON.stringify([["/save/voyage.json", Buffer.from(progress).toString("base64")]]);
+    await page.addInitScript(({ slot, saved }) => {
+        const read = Storage.prototype.getItem;
+        let failures = Number(new URLSearchParams(location.search).get("failures"));
+        if (failures === 1) localStorage.setItem(slot, saved);
+        Storage.prototype.getItem = function (key) {
+            if (key === slot && failures-- > 0) throw new DOMException("Read unavailable", "UnknownError");
+            return read.call(this, key);
+        };
+    }, { slot, saved });
+    async function launch(failures) {
+        await page.goto(`${origin}/?failures=${failures}`);
+        await page.locator("#status[hidden]").waitFor({ state: "attached", timeout: 60000 });
+    }
+    await launch(1);
+    assert.equal(await page.evaluate(() => Module.ENV.WIND_TOUCH), "1");
+    assert.equal(await readVoyage(page), progress);
+    assert.ok(await page.locator("#save-status").isHidden());
+
+    await launch(2);
+    assert.match(await page.locator("#save-status").innerText(), /Saving disabled/);
+    assert.equal(await page.evaluate(() => Module.ENV.WIND_SAVE_READ_FAILED), "1");
+    await page.locator('[data-button="a"]').tap();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(() => Module.FS.readdir("/save").includes("voyage.json")), false);
+    await page.evaluate(() => {
+        Module.FS.writeFile("/save/other.bin", new Uint8Array([1]));
+        window.dispatchEvent(new Event("pagehide"));
+    });
+    assert.equal(await page.evaluate(slot => localStorage.getItem(slot), slot), saved);
+    await launch(0);
+    assert.equal(await readVoyage(page), progress);
+    await page.close();
+    console.log("Passed touch mode, transient read retry, protected save and recovery checks");
+}
+
 async function main() {
     const server = preview(0);
     let browser;
@@ -143,6 +191,7 @@ async function main() {
         browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
         await play(browser, origin, false);
         await play(browser, origin, true);
+        await checkReadFailures(browser, origin);
     } finally {
         await browser?.close();
         server.close();

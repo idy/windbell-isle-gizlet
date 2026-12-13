@@ -19,3 +19,5 @@ Play solo offline. The game saves at milestones and safe ledges. Pause to see th
 ## Credits
 
 An original adventure by idy, made with Rust, raylib, Blender and Gizlet device-input. Music and sound effects are synthesized in real time. Illustrations were created with Codex image generation. Set in Gizlet Sans.
+
+The courier's facial contours and expression controls and the meshes for Minnow and his mother adapt the CC0 1.0 VRoid Studio base model おんなのこ１ロング. With thanks to VRoid Project / pixiv.

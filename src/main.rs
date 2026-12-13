@@ -1,13 +1,18 @@
 mod audio;
+mod crab;
+mod expression;
 mod game;
 mod gpu;
+mod landscape;
 mod mesh;
+mod motion;
 #[cfg(test)]
 mod playthrough;
 mod props;
 mod render;
 mod saves;
 mod scenery;
+mod sun;
 mod ui;
 mod world;
 
@@ -44,12 +49,13 @@ struct Controls {
     previous: [bool; BUTTONS],
     menu: i32,
     keyboard: bool,
+    touch: bool,
 }
 impl Controls {
     fn read(&mut self, time: f64) -> Keys {
         use Button::*;
         let frame = self.device.read(time);
-        self.keyboard = frame.keyboard_is_gamepad;
+        self.keyboard = frame.keyboard_is_gamepad && !self.touch;
         let pressed = |button: Button| {
             frame.presses[button as usize]
                 || (frame.mapped.down(button) && !self.previous[button as usize])
@@ -252,9 +258,20 @@ impl App {
             previous: [false; BUTTONS],
             menu: 0,
             keyboard: !cfg!(feature = "gizlet-os"),
+            touch: env::var("WIND_TOUCH").is_ok_and(|value| value == "1"),
         };
         let (canvas, title, ending) = unsafe {
-            let canvas = ray::LoadRenderTexture(448, 336);
+            let width = if cfg!(feature = "gizlet-os")
+                || env::var_os("WIND_LITE").is_some()
+                || env::var_os("WIND_PROFILE").is_some()
+            {
+                448
+            } else if cfg!(target_arch = "wasm32") {
+                1024
+            } else {
+                1792
+            };
+            let canvas = ray::LoadRenderTexture(width, width * 3 / 4);
             ray::SetTextureFilter(
                 canvas.texture,
                 ray::TextureFilter::TEXTURE_FILTER_BILINEAR as i32,
@@ -265,7 +282,7 @@ impl App {
             (canvas, title, ending)
         };
         Self {
-            view: View::new(&game),
+            view: View::new(&game, canvas.texture.width == 448),
             game,
             input,
             canvas,
@@ -329,20 +346,22 @@ impl App {
             if front || ending {
                 wallpaper(if ending { self.ending } else { self.title }, width, height);
             } else if self.game.screen != Screen::Pause {
-                let scale = (width / 448.).min(height / 336.);
+                let source_width = self.canvas.texture.width as f32;
+                let source_height = self.canvas.texture.height as f32;
+                let scale = (width / source_width).min(height / source_height);
                 let dest = Rectangle {
-                    x: (width - 448. * scale) * 0.5,
-                    y: (height - 336. * scale) * 0.5,
-                    width: 448. * scale,
-                    height: 336. * scale,
+                    x: (width - source_width * scale) * 0.5,
+                    y: (height - source_height * scale) * 0.5,
+                    width: source_width * scale,
+                    height: source_height * scale,
                 };
                 ray::DrawTexturePro(
                     self.canvas.texture,
                     Rectangle {
                         x: 0.,
                         y: 0.,
-                        width: 448.,
-                        height: -336.,
+                        width: source_width,
+                        height: -source_height,
                     },
                     dest,
                     Vector2::default(),
@@ -352,7 +371,15 @@ impl App {
             }
             ray::rlDrawRenderBatchActive();
             ray::rlEnableColorBlend();
-            stats.vertices = self.ui.draw(&panel(&self.game, self.input.keyboard))
+            let mut hud = panel(&self.game, self.input.keyboard);
+            if self.saves.read_failed() && matches!(self.game.screen, Screen::Title | Screen::Pause)
+            {
+                hud.hint = self.game.local(
+                    "读档失败 · 本次不会覆盖存档",
+                    "Save unavailable • progress protected",
+                );
+            }
+            stats.vertices = self.ui.draw(&hud)
                 + if self.game.screen == Screen::Pause {
                     0
                 } else {
@@ -361,8 +388,20 @@ impl App {
             if let Some(file) = capture {
                 ray::rlDrawRenderBatchActive();
                 let shot = ray::LoadImageFromScreen();
-                let path = CString::new(file).unwrap();
-                assert!(ray::ExportImage(shot, path.as_ptr()));
+                if file.ends_with(".rgba") {
+                    assert_eq!(
+                        shot.format,
+                        ray::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 as i32
+                    );
+                    let pixels = std::slice::from_raw_parts(
+                        shot.data.cast::<u8>(),
+                        (shot.width * shot.height * 4) as usize,
+                    );
+                    std::fs::write(file, pixels).unwrap();
+                } else {
+                    let path = CString::new(file).unwrap();
+                    assert!(ray::ExportImage(shot, path.as_ptr()));
+                }
                 ray::UnloadImage(shot);
             }
             ray::EndDrawing();
@@ -451,7 +490,11 @@ fn start() {
             if let Some(frames) = profile {
                 profile_game(&mut app, frames);
             } else if let Some(dir) = capture {
-                capture_game(&mut app, PathBuf::from(dir));
+                if env::var_os("WIND_REEL").is_some() {
+                    capture_motion(&mut app, PathBuf::from(dir));
+                } else {
+                    capture_game(&mut app, PathBuf::from(dir));
+                }
             } else {
                 while !ray::WindowShouldClose() && !app.game.quit {
                     app.tick();
@@ -471,14 +514,87 @@ fn main() {
 }
 
 #[cfg(not(target_os = "emscripten"))]
+fn capture_motion(app: &mut App, folder: PathBuf) {
+    use glam::vec3;
+    use std::f32::consts::PI;
+    std::fs::create_dir_all(&folder).unwrap();
+    app.input.keyboard = false;
+    app.game.begin();
+    let duration = env::var("WIND_FRAMES")
+        .ok()
+        .and_then(|name| name.parse().ok())
+        .unwrap_or(360);
+    for frame in 0..duration {
+        let game = &mut app.game;
+        let mut input = Keys::default();
+        match frame {
+            37 => {
+                game.page = 2;
+            }
+            84 => {
+                game.screen = Screen::Play;
+                game.save.taught = true;
+                game.pos = vec3(0., 3., 50.);
+                game.facing = PI;
+                game.yaw = 0.;
+                game.pitch = 0.06;
+                game.bottle = Some(0);
+            }
+            202 => {
+                game.bottle = None;
+                game.pos = vec3(0., land(vec2(0., 26.)), 26.);
+                game.facing = 0.;
+                game.yaw = 0.;
+                game.pitch = 0.19;
+            }
+            290 => {
+                game.pos = vec3(-14., 10.2, -45.);
+                game.yaw = 0.;
+                game.pitch = 0.26;
+                game.facing = 0.;
+                game.grounded = true;
+                game.velocity = 0.;
+                game.bottle = Some(3);
+            }
+            _ => (),
+        }
+        if (202..360).contains(&frame) {
+            input.walk = vec2(0., 1.);
+        }
+        if (202..290).contains(&frame) {
+            input.jump = frame == 242;
+        }
+        if frame >= 290 {
+            input.jump = frame == 304 || frame == 333;
+            input.wind = frame == 330;
+        }
+        for substep in 0..2 {
+            game.update(
+                if substep == 0 {
+                    input
+                } else {
+                    Keys {
+                        walk: input.walk,
+                        ..Keys::default()
+                    }
+                },
+                1. / 60.,
+            );
+        }
+        let path = folder.join(format!("{frame:04}.rgba"));
+        app.draw(path.to_str());
+    }
+}
+
+#[cfg(not(target_os = "emscripten"))]
 fn capture_game(app: &mut App, folder: PathBuf) {
     use glam::vec3;
     use std::f32::consts::FRAC_PI_2;
     std::fs::create_dir_all(&folder).unwrap();
     app.input.keyboard = false;
     for name in [
-        "title", "story", "harbor", "mill", "falls", "tide", "pass", "tower", "pause", "chord",
-        "end", "sunset",
+        "title", "portrait", "story", "minnow", "friend", "harbor", "mill", "falls", "tide",
+        "pass", "tower", "pause", "chord", "end", "sunset",
     ] {
         let game = &mut app.game;
         game.time = 1.84;
@@ -489,8 +605,19 @@ fn capture_game(app: &mut App, folder: PathBuf) {
         game.restore();
         match name {
             "title" => game.screen = Screen::Title,
-            "story" => {
+            "portrait" => {
+                game.pos = vec3(-21., land(vec2(-21., 13.)), 13.);
+                game.pitch = 0.015;
+                game.yaw = 0.22;
+            }
+            "story" | "friend" | "minnow" => {
                 game.begin();
+                if name == "minnow" {
+                    game.page = 1;
+                }
+                if name == "friend" {
+                    game.page = 2;
+                }
             }
             "mill" => {
                 game.pos = vec3(-44.1, 3., 0.28);
@@ -549,7 +676,12 @@ fn capture_game(app: &mut App, folder: PathBuf) {
                 game.pitch = 0.03;
             }
         }
-        game.facing = game.yaw;
+        game.facing = if name == "portrait" {
+            std::f32::consts::PI + 0.06
+        } else {
+            game.yaw
+        };
+        app.view.settle(game);
         let path = folder.join(format!("{name}.png"));
         let stats = app.draw(path.to_str());
         println!("{name} {stats:?}");

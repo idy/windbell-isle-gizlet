@@ -274,7 +274,12 @@ impl Game {
         self.message = 0.;
         self.sail_time = 0.;
         self.grace = 0.;
-        self.chosen = (0..3).find(|index| !self.rung(*index)).unwrap_or(3);
+        self.last_zone = region(self.pos);
+        self.chosen = if (1..=3).contains(&self.last_zone) && !self.rung(self.last_zone - 1) {
+            self.last_zone - 1
+        } else {
+            (0..3).find(|index| !self.rung(*index)).unwrap_or(3)
+        };
     }
     pub fn tell(&mut self, zh: &'static str, en: &'static str) {
         self.toast = (zh, en);
@@ -1035,7 +1040,15 @@ impl Game {
                 "Find the little whale on the roof",
             )
         } else if self.all() && self.chosen == 3 {
-            if self.pos.y > 13. && self.pos.z < 3. {
+            if self.over_landing() {
+                (SPIRE, "收翼，落到钟楼石台", "Fold your wing to land")
+            } else if !self.grounded && self.pos.y > 8. {
+                (
+                    SPIRE,
+                    "滑向大钟，留一阵风",
+                    "Glide to the bell • keep your gust",
+                )
+            } else if self.pos.y > 13. && self.pos.z < 3. {
                 if self.bottle.is_none() {
                     (
                         if self.pos.y < 17.8 {
@@ -1123,6 +1136,18 @@ impl Game {
         };
         (spot, self.local(zh, en))
     }
+    fn over_landing(&self) -> bool {
+        self.glide
+            && !self.rise
+            && self.pos.y > 14.5
+            && (self.pos.x - SPIRE.x).abs() < 5.6
+            && (if self.bottle.is_some() {
+                -11.5..-1.4
+            } else {
+                -11.5..1.9
+            })
+            .contains(&self.pos.z)
+    }
     pub fn hint(&self) -> &'static str {
         let (zh, en) = if self.ride.is_some() {
             ("乘风索", "Sky line")
@@ -1135,7 +1160,9 @@ impl Game {
                 && self.pos.y < 9.)
         {
             ("按住 A  攀爬", "Hold A  Climb")
-        } else if self.glide && self.bottle.is_none() {
+        } else if self.rise {
+            ("乘风上升", "Ride the wind")
+        } else if self.glide && (self.bottle.is_none() || self.over_landing()) {
             ("B  收翼", "B  Fold")
         } else {
             match self.target() {
