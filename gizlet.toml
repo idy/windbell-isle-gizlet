@@ -1,0 +1,83 @@
+id = "io.github.idy.windbell-isle"
+name = "Windbell Isle"
+version = "1.0.0"
+kind = "app"
+category = "game"
+platform = "native"
+subcategories = ["adventure", "platformer", "action"]
+runtime = 1
+description = "Catch the wind in a bottle and glide across the island to ring three bells. Bring the breeze back to the harbor and help a whale kite fly again."
+color = "#148DA8"
+icon = "store/icon.png"
+cover = "store/cover.png"
+screenshots = ["store/harbor.png", "store/mill.png", "store/falls.png", "store/tide.png"]
+
+[names]
+zh-CN = "风铃屿"
+
+[descriptions]
+zh-CN = "把风收进瓶里，展开鲸尾翼，飞越海岛敲响三枚风铃。把风带回港口，让鲸鱼风筝再次飞上天空。"
+
+[about]
+en = "store/about.en.md"
+zh-CN = "store/about.zh-CN.md"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/windbell-isle"
+
+[[packages]]
+target = "wasm32-unknown-emscripten"
+tier = "full"
+entry = "index.html"
+
+[[packages]]
+target = "aarch64-apple-darwin"
+tier = "full"
+entry = "bin/windbell-isle"
+
+[[controls]]
+button = "dpad"
+action = "Move with the D-pad or left stick. Look with the right stick"
+actions = { zh-CN = "方向键或左摇杆移动，右摇杆转动镜头" }
+
+[[controls]]
+button = "a"
+action = "Jump, hold to climb, or press again in the air to glide"
+actions = { zh-CN = "跳跃，贴岩壁按住攀爬，空中再按展翼" }
+
+[[controls]]
+button = "b"
+action = "Dodge, fold the glider or let go of a ledge"
+actions = { zh-CN = "侧闪、收翼或松手" }
+
+[[controls]]
+button = "x"
+action = "Shove at close range"
+actions = { zh-CN = "近身推击" }
+
+[[controls]]
+button = "y"
+action = "Bottle the wind or release it"
+actions = { zh-CN = "借风或放风" }
+
+[[controls]]
+button = "l"
+action = "Rotate the camera left"
+actions = { zh-CN = "向左转动镜头" }
+
+[[controls]]
+button = "r"
+action = "Rotate the camera right"
+actions = { zh-CN = "向右转动镜头" }
+
+[[controls]]
+button = "select"
+action = "Recenter the camera"
+actions = { zh-CN = "镜头回正" }
+
+[[controls]]
+button = "start"
+action = "Pause, save and check the route map"
+actions = { zh-CN = "暂停、存档并查看航路图" }

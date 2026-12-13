@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Windbell Isle · 风铃屿</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./player.css">
+    <script type="module" src="./player.js"></script>
+</head>
+<body>
+    <main>
+        <header>
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M5 22Q9 19 9 12A7 7 0 0 1 23 12Q23 19 27 22Z M13 25A3 3 0 0 0 19 25Z"/>
+            </svg>
+            Windbell Isle <span lang="zh-CN">风铃屿</span>
+        </header>
+        <section class="display">
+            <canvas id="canvas" width="1024" height="576" aria-label="Windbell Isle"></canvas>
+            <div id="status" role="status">Sailing to Windbell Isle…</div>
+            <div id="save-status" role="status" hidden></div>
+        </section>
+        <nav aria-label="Game controls">
+            <div class="shoulders">
+                <button data-button="l1">L</button>
+                <button data-button="r1">R</button>
+            </div>
+            <div class="pad">
+                <button data-button="up" aria-label="Up">▲</button>
+                <button data-button="left" aria-label="Left">◀</button>
+                <button data-button="right" aria-label="Right">▶</button>
+                <button data-button="down" aria-label="Down">▼</button>
+            </div>
+            <div class="face">
+                <button data-button="x">X</button>
+                <button data-button="y">Y</button>
+                <button data-button="a">A</button>
+                <button data-button="b">B</button>
+            </div>
+            <div class="menu">
+                <button data-button="select">Select</button>
+                <button data-button="start">Start</button>
+            </div>
+        </nav>
+    </main>
+</body>
+</html>

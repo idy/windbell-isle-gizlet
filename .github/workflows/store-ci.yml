@@ -1,0 +1,131 @@
+name: Windbell Isle packages
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: windbell-store-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  build:
+    name: Package ${{ matrix.platform }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: gizlet-os
+            target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+          - platform: web
+            target: wasm32-unknown-emscripten
+            runner: ubuntu-24.04
+          - platform: macos
+            target: aarch64-apple-darwin
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: gizlet/.github/.github/actions/version@latest
+      - run: rustup target add "${{ matrix.target }}"
+      - name: Prepare the Linux build tools
+        if: matrix.platform == 'gizlet-os'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends build-essential cmake libclang-dev \
+            libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev \
+            squashfs-tools uidmap
+          if ! unshare -Urm true; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            unshare -Urm true
+          fi
+      - name: Run the native test suite
+        if: matrix.platform != 'web'
+        run: ./scripts/dev.sh test
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        if: matrix.platform == 'gizlet-os'
+        with:
+          repository: gizlet/os
+          ref: 3f37329e22f0c1052c000d79c960bd243a46e3b2
+          persist-credentials: false
+          path: gizlet-os
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab
+        if: matrix.platform == 'gizlet-os'
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        if: matrix.platform == 'gizlet-os'
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: Build the Runtime 1 library
+        if: matrix.platform == 'gizlet-os'
+        working-directory: gizlet-os
+        run: |
+          bazel build --config=r36s //runtime:raylib
+          echo "GIZLET_RAYLIB_LIB=$PWD/bazel-bin/runtime" >> "$GITHUB_ENV"
+      - uses: mymindstorm/setup-emsdk@6ab9eb1bda2574c4ddb79809fc9247783eaf9021
+        if: matrix.platform == 'web'
+        with:
+          version: 7.0.1
+      - name: Build the cartridge
+        run: ./scripts/dev.sh package "${{ matrix.target }}"
+      - name: Exercise the standalone and embedded web players
+        if: matrix.platform == 'web'
+        run: |
+          npm ci --prefix web
+          web/node_modules/.bin/playwright install --with-deps chromium
+          ./scripts/dev.sh test-web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gizlet-packages-${{ matrix.platform }}
+          path: dist/*.gzl
+          if-no-files-found: error
+          overwrite: true
+
+  packages:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: gizlet-packages-*
+          path: dist
+          merge-multiple: true
+      - run: |
+          packages=(dist/*.gzl)
+          test "${#packages[@]}" -eq 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gizlet-packages
+          path: dist/*.gzl
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    needs: packages
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' || github.ref_type == 'tag'))
+    permissions:
+      contents: write
+      id-token: write
+    uses: gizlet/.github/.github/workflows/store-channels.yml@latest

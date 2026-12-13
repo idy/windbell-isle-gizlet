@@ -1,0 +1,7 @@
+/target/
+/dist/
+.DS_Store
+*.blend[0-9]*
+/.cache/
+/.emscripten_cache/
+/.save/

@@ -1,0 +1,2 @@
+[env]
+CMAKE_TOOLCHAIN_FILE_wasm32_unknown_emscripten = { relative = true, value = "scripts/emscripten.cmake" }

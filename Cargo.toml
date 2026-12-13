@@ -1,0 +1,28 @@
+[package]
+name = "windbell-isle"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+description = "Windbell Isle · 风铃屿 — a seaside adventure for Gizlet OS"
+
+[features]
+gizlet-os = ["raylib-sys/nobuild", "gizlet-device-input/evdev"]
+
+[dependencies]
+gizlet-device-input = { git = "https://github.com/gizlet/device-input", tag = "v2.0.0", features = ["raylib"] }
+glam = "0.29.3"
+raylib-sys = "6.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[bin]]
+name = "windbell-isle"
+path = "src/main.rs"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[profile.dev]
+opt-level = 1

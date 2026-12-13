@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -eu
+
+options=(-target aarch64-linux-gnu.2.36 "-Wl,--allow-shlib-undefined")
+for option in "$@"; do
+    case "$option" in
+        -lgcc_s) options+=(-lunwind) ;;
+        --target=*|-Wl,--fix-cortex-a53-843419|-Wl,-O1) ;;
+        *) options+=("$option") ;;
+    esac
+done
+exec zig cc "${options[@]}"

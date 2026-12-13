@@ -1,0 +1,7 @@
+# Windbell Isle assets
+
+- The traveler, child and wing are original designs. Their editable Blender scenes and glTF exports are in the repository's art directory. The corresponding indexed GPU meshes are built from the compact single-influence data in models/. Each file stores a little-endian u32 pivot count, float32 XYZ pivots, a u32 vertex count and triangle vertices with float32 XYZ, sRGB bytes and one zero-based joint byte.
+- The harbor, landmarks, whale, crabs and vegetation are generated from geometry in src/props.rs and src/scenery.rs. The shader textures are painted procedurally at startup. Music and effects are synthesized by src/audio.rs.
+- The cover, title, map, ending and bottle icon use original Codex image generation for this project. The HUD atlas contains original game graphics. Store screenshots are rendered by the native game.
+- GizletSans-Bold.ttf is the unmodified Gizlet OS Runtime 1 typeface, sourced from the runtime font distribution mirrored by [gizlet/rustcraft](https://github.com/gizlet/rustcraft/tree/main/assets/fonts). SHA-256 2f182eb33467b60ebb9d7d3ee29a05648542556113162be036853f16fdbd9313. Its Atkinson Hyperlegible Next and Noto Sans CJK SC components use SIL OFL 1.1. Phosphor icons use MIT. See fonts/NOTICE.txt and the accompanying license files.
+- The runtime first checks GIZLET_FONT_DIR. The bundled copy supports desktops, the web player and handhelds without the system typeface.

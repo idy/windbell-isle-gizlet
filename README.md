@@ -1,2 +1,65 @@
-# windbell-isle-gizlet
-Windbell Isle · 风铃屿 — a 3D island adventure for Gizlet OS in Rust and raylib
+# Windbell Isle · 风铃屿
+
+![A traveler on the cliffs watching the whale kite](store/cover.png)
+
+Minnow is waiting for a boat. Help a whale kite catch the wind, ring the bells in any order and play the melody that brings the fleet back to the pier. Explore after the finale to find the second kite and all three stamina shards.
+
+This self-contained single-player adventure runs offline on Gizlet OS Runtime 1 and Apple silicon. A WebGL 2 version shares the Rust game, visuals and synthesized score. The title menu switches between English and Simplified Chinese.
+
+[Gizlet Store](https://gizlet.io/github.com/idy/windbell-isle-gizlet) · [Releases](https://github.com/idy/windbell-isle-gizlet/releases)
+
+## Play
+
+Start with the little windwheel at your left. Catch a gust, face the whale and use the bottle again. A full bottle stops the wheel you borrowed from. Drop the gust in midair for a boost. The map points you to your next landmark. A different order of bells gives you a different tune.
+
+| Action | Gizlet | Default keyboard |
+| --- | --- | --- |
+| Move or choose | Left stick or D-pad | Arrows or WASD |
+| Turn and look | Right stick, L/R | Q/E to turn, R/F to tilt |
+| Face forward | Select | O |
+| Confirm, jump, hold to climb, tap in air to glide | A | Space, Enter or K |
+| Back, dodge, release grip or fold wings | B | J or Backspace |
+| Shove a crab or ride from a bell | X | I |
+| Catch or release a gust | Y | U |
+| Pause, save and check the route map | Start | P |
+
+Gizlet device-input applies the player's controller settings. The launcher supplies `GIZLET_LANG`, `GIZLET_SAVE_DIR` and optionally `GIZLET_FONT_DIR`. Outside a launcher, the native game saves at checkpoints in `~/Library/Application Support/Windbell Isle/voyage.json` on macOS or `~/.local/share/windbell-isle/voyage.json` on Linux. In the web player the save stays in the player's storage. Continuing restores a safe ledge, the bell order, shortcuts, shards and kite progress. The bottle starts empty.
+
+## Development
+
+Use Rust stable (edition 2021, tested with 1.100), CMake, a C/C++ compiler and libclang. On macOS install Xcode Command Line Tools and CMake. On Ubuntu install build-essential, cmake, libclang-dev, libgl1-mesa-dev, libx11-dev, libxcursor-dev, libxi-dev, libxinerama-dev and libxrandr-dev. Cargo builds desktop raylib 6 from raylib-sys. Run from the checkout root.
+
+```sh
+./scripts/dev.sh build
+./scripts/dev.sh run --release
+./scripts/dev.sh test
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+```
+
+The native capture mode renders actual game frames in a hidden window without reading or replacing your save. Set `WIND_CAPTURE` to an output directory and optionally set `WIND_SIZE=640x480` or `GIZLET_LANG=en`. The default 1024×768 captures named harbor, mill, falls and tide supply the Store screenshots.
+
+Set `WIND_PROFILE=3600` to sample each camera for 3,600 frames after 30 warm-up frames, including the first 18 frames of opening the map. Use the Runtime 1 gizlet-run wrapper on the handheld with the package as working directory. Compare average and worst frame time including EndDrawing with 16.8 ms and 18 ms and check for periodic spikes. Desktop hidden runs check submissions only. The world uses a 448×336 framebuffer and static indexed geometry. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices.
+
+## Packages
+
+Set `PYTHON` to a Python 3.11+ interpreter. For the handheld install Zig 0.17.1, add the Rust aarch64-unknown-linux-gnu target and point `GIZLET_RAYLIB_LIB` at the directory containing Runtime 1's AArch64 libraylib.so. The workflow builds the library from the pinned gizlet/os source. For browser play install and activate Emscripten 7.0.1, add the wasm32-unknown-emscripten Rust target, then source emsdk_env.sh. The Apple silicon package builds on macOS.
+
+```sh
+./scripts/dev.sh package
+./scripts/dev.sh package aarch64-apple-darwin
+./scripts/dev.sh package wasm32-unknown-emscripten
+./scripts/dev.sh serve-web 8080
+```
+
+The packages in `dist/` include a manifest, application files and SHA-256 checksums. Run `npm ci --prefix web`, `web/node_modules/.bin/playwright install chromium` and `./scripts/dev.sh test-web` for the local browser tests. The Store workflow publishes development packages on main and stable packages on a matching version tag.
+
+## Source
+
+- `src/game.rs`, `src/world.rs` and `src/playthrough.rs` hold the story, controls, collisions and input-driven routes.
+- `src/main.rs`, `src/ui.rs`, `src/saves.rs` and `src/audio.rs` handle the game loop, interface, storage and audio.
+- `src/mesh.rs`, `src/props.rs`, `src/scenery.rs`, `src/render.rs`, `src/gpu.rs` and `src/shaders/` build and draw the island.
+- `art/` contains the Blender scenes and GLB exports. The game loads the compact assets in `assets/`.
+- `gizlet.toml`, `store/`, `scripts/` and `web/` describe and build the three storefront packages.
+
+See [asset origins](assets/ASSETS.md) and [license](LICENSE) for credits and terms.
