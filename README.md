@@ -39,11 +39,13 @@ cargo clippy --locked --all-targets -- -D warnings
 
 The native capture mode renders actual game frames in a hidden window without reading or replacing your save. Set `WIND_CAPTURE` to an output directory and optionally set `WIND_SIZE=640x480` or `GIZLET_LANG=en`. The default 1024×768 captures named harbor, story, friend, mill, falls and tide supply the Store screenshots. With `WIND_REEL=1` capture mode writes a 30 Hz animation review sequence of raw RGBA frames instead of PNGs.
 
-Set `WIND_PROFILE=3600` and use the Runtime 1 gizlet-run wrapper from the package directory on R36MAX2 and R36S. Each steady scene runs for 3,600 measured frames after 30 warm-up frames. The run also records the first gust, the third bell, a checkpoint write, a fast pan, and opening and closing the map at the highest triangle count seen on the route. The first 18 frames of each transition are printed after measurement. Audio runs on the handheld. Set `WIND_PROFILE_AUDIO=1` to exercise audio on desktop.
+Set `WIND_PROFILE=3600` and use the Runtime 1 gizlet-run wrapper from the package directory on R36MAX2 and R36S. Each steady view warms up for 30 frames. For requests of 3,600 frames or more on the handheld, sampling continues until both the requested count and 60 seconds have elapsed. Shorter requests run a smoke test. An invalid value exits before opening the player save. Allow about 11–12 minutes per device. Set `WIND_PROFILE_AUDIO=1` to exercise the audio callback on desktop. Audio is checked automatically on handhelds.
+
+The run covers the first gust, moving and locked bridges, gliding, mixed crab states, fast panning, a checkpoint write, and the third bell through the ride back and first updraft. A rolling 18-frame median of work time plus overrun selects a busy view for pause and resume. The trace includes the lead-in, the paused interval and the first 36 frames after resuming.
 
 Each run creates a fresh directory under `WIND_PROFILE_DIR`, falling back to `GIZLET_SAVE_DIR` and then the system temporary directory. It writes and reads back isolated test saves there. The printed path contains `frames.csv` in frame order. Inspect it for periodic spikes. `work_ms` is elapsed time from input polling to just before EndDrawing, including CPU work and any waits during submission. `frame_ms` also includes EndDrawing. The handheld run fails above 16.8 ms average or 18 ms worst in any scene. Desktop runs enforce the drawing budgets only.
 
-Gizlet OS uses a 448×336 framebuffer, static indexed geometry, and a 1,912-triangle courier. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices. The web player renders at 1024×768 and the desktop at 1792×1344 with more detailed character meshes. Use `WIND_LITE=1` to capture the portable rendering path on desktop. Profiling automatically selects this path.
+Gizlet OS uses a 448×336 framebuffer, static indexed geometry, and a 1,992-triangle courier. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices. The web player renders at 1024×768 and the desktop at 1792×1344 with more detailed character meshes. Use `WIND_LITE=1` to capture the portable rendering path on desktop. Profiling automatically selects this path.
 
 ## Packages
 
@@ -64,7 +66,7 @@ The packages in `dist/` include a manifest, application files and SHA-256 checks
 - `src/main.rs`, `src/ui.rs`, `src/saves.rs` and `src/audio.rs` handle the game loop, interface, storage and audio.
 - `src/motion.rs`, `src/expression.rs` and `src/crab.rs` animate the characters with pose blending, arm IK, foot placement and a retargeted face rig.
 - `src/mesh.rs`, `src/props.rs`, `src/scenery.rs`, `src/landscape.rs`, `src/sun.rs`, `src/render.rs`, `src/gpu.rs` and `src/shaders/` build, light and draw the island.
-- `art/` contains the Blender scenes and GLB exports. `art/shared_head.py` samples the same CityCart head for all three characters. The game loads the compact assets in `assets/`.
+- `art/` contains the Blender scenes and GLB exports. `art/shared_head.py` samples the VRoid face from `art/portrait.blend` for all three characters. The game loads the compact assets in `assets/`.
 - `gizlet.toml`, `store/`, `scripts/` and `web/` describe and build the three storefront packages.
 
 See [asset origins](assets/ASSETS.md) and [license](LICENSE) for credits and terms.

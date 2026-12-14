@@ -19,47 +19,52 @@ float brush(float distanceToEdge) {
 }
 
 vec3 expression(vec2 atlas, vec3 source, sampler2D canvas) {
-    vec2 spot = atlas - vec2(477.0, 1517.0);
-    if (abs(spot.x)>221.0 || abs(spot.y)>168.0) return source;
-    vec2 eye=vec2(abs(spot.x)-118.0,spot.y+sign(spot.x)*3.6);
-    float location=clamp(eye.x/145.0+0.5,0.0,1.0);
-    float top=contour(contours[0],location);
-    float bottom=contour(contours[1],location);
-    vec3 skin=vec3(1.0,0.875,0.804);
-    if (eye.y< -81.0 && abs(eye.x)<66.0) {
+    vec2 spot = atlas - vec2(512.0, 1657.0);
+    if (abs(spot.x)>320.0 || abs(spot.y)>266.0) return source;
+    vec2 smileUv=(atlas*0.5+vec2(1024.0,1024.0))/2048.0;
+    float joy=smoothstep(0.26,0.91,emotion.w);
+    vec2 eye=vec2(abs(spot.x)-163.0,spot.y);
+    float location=clamp(eye.x/190.0+0.5,0.0,1.0);
+    if (eye.y< -117.0 && abs(eye.x)<112.0) {
         float delta=contour(contours[2],location);
-        float pass=1.0-smoothstep(46.0,59.0,abs(eye.y+127.0));
-        float area=pass*(1.0-smoothstep(42.0,65.0,abs(eye.x)));
-        return mix(source,sampleFace(canvas,(atlas-vec2(0.0,0.68*area*delta))/2048.0).rgb,area);
+        float pass=1.0-smoothstep(32.0,48.0,abs(eye.y+159.0));
+        float area=pass*(1.0-smoothstep(70.0,112.0,abs(eye.x)));
+        return sampleFace(canvas,(atlas-vec2(0.0,0.68*area*delta))/2048.0).rgb;
     }
-    if (abs(eye.x)<86.0 && eye.y<65.0) {
-        float blink=1.0-smoothstep(0.03,0.87,gaze.z);
-        float mask=1.0-smoothstep(0.82,1.0,length(eye/vec2(86.0,84.0)));
-        float follow=1.0-smoothstep(0.64,1.0,length(eye/vec2(71.0,66.0)));
-        float shift=clamp((top+bottom)*0.65,-9.0,9.0);
-        vec2 uv=atlas-gaze.xy*vec2(22.0,16.0)*follow;
-        uv.y+=mask*(eye.y*(0.94/clamp(gaze.z,0.38,1.12)-1.0)-shift);
+    if (abs(eye.x)<160.0 && eye.y>=-117.0 && eye.y<115.0) {
+        float openness=clamp(gaze.z/0.93,0.,1.16);
+        if (openness<0.215) return sampleFace(canvas,smileUv).rgb;
+        float top=contour(contours[0],location);
+        float bottom=contour(contours[1],location);
+        float center=mix(21.0,-5.0,openness);
+        float shift=clamp((top+bottom)*0.55,-8.0,8.0)*openness;
+        float mask=(1.0-smoothstep(128.0,159.0,abs(eye.x)))*(1.0-smoothstep(98.0,114.0,abs(eye.y)));
+        float follow=1.0-smoothstep(0.54,0.92,length(eye/vec2(110.,100.)));
+        vec2 uv=atlas-gaze.xy*vec2(20.0,13.0)*follow*openness;
+        float sampleY=(eye.y-center-shift)/openness-5.;
+        uv.y+=mask*(clamp(sampleY,-111.,109.)-eye.y);
         vec3 moving=sampleFace(canvas,uv/2048.0).rgb;
-        vec3 color=mix(source,moving,mask);
-        if (blink>0.001 && source.r>source.b*0.74) {
-            float relax=mix(1.9*(top+bottom),2.0*top-5.0,emotion.w);
-            float line=abs(eye.y-relax)-4.0+2.2*abs(eye.x)/63.0;
-            float trim=brush(max(line,abs(eye.x)-57.0));
-            vec3 lid=mix(skin,vec3(0.221,0.111,0.125),trim);
-            color=mix(color,lid,blink*(1.0-smoothstep(60.0,80.0,length(eye*vec2(0.89,1.0)))));
+        if (openness<0.275) {
+            moving=mix(sampleFace(canvas,smileUv).rgb,moving,smoothstep(0.215,0.275,openness));
         }
-        return color;
+        return moving;
     }
-    vec2 lip=atlas-vec2(477.0,1633.0);
-    float amount=emotion.y;
-    if (abs(lip.x)<53.0 && abs(lip.y)<30.0) {
-        float width=contours[5].x*1.86;
+    vec2 lip=atlas-vec2(512.0,1854.0);
+    if (joy>0.001 && abs(lip.x)<105.0 && abs(lip.y)<67.0) {
+        float stretch=mix(0.18,1.,joy);
+        vec2 opened=smileUv;
+        opened.y+=(clamp(lip.y/stretch,-64.,64.)-lip.y)/4096.;
+        return mix(source,sampleFace(canvas,opened).rgb,smoothstep(0.,0.22,joy));
+    }
+    float amount=emotion.y*(1.0-joy);
+    if (abs(lip.x)<82.0 && abs(lip.y)<38.0) {
+        float width=contours[5].x*3.25;
         float curve=lip.x/max(width,1.0);
         float phase=abs(curve)*mix(abs(curve),1.0,0.1+amount*0.65);
         float upper=contour(contours[3],phase)*1.91+5.6;
         float lower=max(upper,contour(contours[4],phase)*1.91+5.6);
         float edge=max(max(upper-lip.y,lip.y-lower),abs(lip.x)-width);
-        vec3 color=mix(source,vec3(1.0,0.884,0.816),1.0-smoothstep(0.64,1.0,length(lip/vec2(54.0,29.0))));
+        vec3 color=mix(source,vec3(1.0,0.884,0.816),1.0-smoothstep(0.64,1.0,length(lip/vec2(80.0,37.0))));
         float outline=1.26+smoothstep(0.43,0.84,abs(curve))*0.8;
         color=mix(color,vec3(0.63,0.21,0.156),brush(edge-outline));
         vec3 inside=mix(vec3(0.59,0.145,0.125),vec3(1.,0.547,0.478),brush(5.0+curve*curve*8.0-lip.y));

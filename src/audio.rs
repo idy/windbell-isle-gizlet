@@ -60,6 +60,8 @@ const FREE: u8 = 255;
 static MODE: AtomicU8 = AtomicU8::new(FREE);
 static EVENTS: AtomicU32 = AtomicU32::new(0);
 static MIXER: Mutex<Option<Mixer>> = Mutex::new(None);
+#[cfg(not(target_os = "emscripten"))]
+static MIXED_FRAMES: AtomicU32 = AtomicU32::new(0);
 
 #[cfg(not(target_arch = "wasm32"))]
 type Output = std::thread::JoinHandle<()>;
@@ -79,6 +81,11 @@ impl Default for Music {
 }
 
 impl Music {
+    #[cfg(not(target_os = "emscripten"))]
+    pub fn mixed_frames(&self) -> u32 {
+        MIXED_FRAMES.load(Ordering::Relaxed)
+    }
+
     pub fn new() -> Self {
         let owner = MODE
             .compare_exchange(FREE, 0, Ordering::AcqRel, Ordering::Relaxed)
@@ -221,6 +228,8 @@ unsafe extern "C" fn render(buffer: *mut std::ffi::c_void, frames: u32) {
     for frame in 0..frames as usize {
         unsafe { output.add(frame).write_unaligned(mixer.sample()) };
     }
+    #[cfg(not(target_os = "emscripten"))]
+    MIXED_FRAMES.fetch_add(frames, Ordering::Relaxed);
 }
 
 fn pitch(key: u8) -> f32 {

@@ -55,7 +55,7 @@ void main() {
     vec3 normal = vertexNormal;
     if (rigged) {
         if (mode==11) {
-            if (abs(vertexColor.a*255.0-1.0)<0.5 && vertexPosition.z>0.08) {
+            if (abs(vertexColor.a*255.0-1.0)<0.5 && vertexTexCoord.x<0.5 && vertexPosition.z>0.08) {
                 float jaw=(1.0-smoothstep(0.929,1.045,vertexPosition.y));
                 position.y-=jaw*contours[5].y*0.0022;
                 position.z+=jaw*contours[5].z*0.0016;

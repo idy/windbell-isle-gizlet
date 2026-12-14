@@ -450,10 +450,16 @@ fn start() {
         }
     }
     let capture = env::var("WIND_CAPTURE").ok();
-    let profile = env::var("WIND_PROFILE")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|frames| *frames > 0);
+    let profile = env::var_os("WIND_PROFILE").map(|value| {
+        value
+            .to_str()
+            .and_then(|text| text.parse::<usize>().ok())
+            .filter(|frames| (1..=360_000).contains(frames))
+            .unwrap_or_else(|| {
+                eprintln!("WIND_PROFILE requires a frame count between 1 and 360000");
+                std::process::exit(2);
+            })
+    });
     let hidden = capture.is_some()
         || env::var_os("WIND_HIDDEN").is_some()
         || (profile.is_some() && !cfg!(feature = "gizlet-os"));

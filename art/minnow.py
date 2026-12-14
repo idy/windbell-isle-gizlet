@@ -20,13 +20,20 @@ SCALE=0.73/650
 
 def face_points(detailed):
     jaw=[(133,170),(360,159),(392,132),(418,117),(444,103),(467,79),(480,48),(486,16)]
-    for _,points in head_triangles(detailed,front_only=True):
-        for east,level,depth,_ in points:
+    for rear,points in head_triangles(detailed):
+        if min(point[1] for point in points)>=38 or (rear and points[0][1]>-74):
+            continue
+        for across,height,front,_ in points:
+            level=-height*1.78
+            east=across*1.90
+            depth=front*1.74
             down=316.0+level*0.958
             row=min(486,310+level*1.13)
             limit,=registration(jaw,row)
             offset=min(abs(east)*1.30,limit)
             column=340+(-offset if east<0 else offset)
+            if rear:
+                column,row=340+across*.28,476+front*.045
             yield (east*1.30*SCALE,(1170-down)*SCALE,(depth*1.21-6)*SCALE,column/1312,row/1199,1)
 
 
