@@ -31,14 +31,15 @@ vec3 sky() {
 
 vec3 surface() {
     if (coordinates.w < 0.5) return pigment;
-    vec2 tile = vec2(mod(coordinates.w - 1.0,2.0),floor((coordinates.w - 1.0)*0.5));
+    float material = floor(coordinates.w + 0.5);
+    vec2 tile = vec2(mod(material - 1.0,2.0),floor((material - 1.0)*0.5));
     highp vec2 local = 1.0 - abs(mod(coordinates.xy, 2.0) - 1.0);
-    vec2 uv = tile * 0.5 + vec2(0.016) + 0.468 * local;
+    highp vec2 uv = tile * 0.5 + vec2(0.016) + 0.468 * local;
     vec3 detail = texture(paint, uv).rgb;
     vec3 gain;
-    if (coordinates.w < 1.5) gain = vec3(0.51,0.61,0.58) + detail*vec3(0.78,0.52,1.27);
-    else if (coordinates.w < 2.5) gain = vec3(0.24,0.33,0.49) + detail*vec3(0.95,1.12,1.62);
-    else if (coordinates.w < 3.5) gain = vec3(0.23,0.32,0.39) + detail*vec3(1.25,1.08,1.03);
+    if (material < 1.5) gain = vec3(0.51,0.61,0.58) + detail*vec3(0.78,0.52,1.27);
+    else if (material < 2.5) gain = vec3(0.24,0.33,0.49) + detail*vec3(0.95,1.12,1.62);
+    else if (material < 3.5) gain = vec3(0.23,0.32,0.39) + detail*vec3(1.25,1.08,1.03);
     else gain = vec3(0.15,0.21,0.33)+detail*vec3(0.88,0.91,0.99);
     return pigment * mix(gain,vec3(1.0),coordinates.z);
 }
