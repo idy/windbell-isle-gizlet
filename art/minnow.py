@@ -34,16 +34,21 @@ def face_points(base, detailed):
     bmesh.ops.remove_doubles(head,verts=list(head.verts),dist=0.04)
     bmesh.ops.holes_fill(head,edges=[edge for edge in head.edges if edge.is_boundary])
     bmesh.ops.triangulate(head,faces=list(head.faces))
-    triangles=simplify(head,900 if detailed else 164)
+    triangles=simplify(head,900 if detailed else 136)
     for triangle in triangles:
         for east,up,depth in triangle:
             height=492-(up-1059.2)*1.91
-            cheek=max(0,min(1,(height-355)/97))
-            across=east*2.06*(1.04+0.23*cheek)
+            cheek=max(0,min(1,(height-358)/94))
+            across=east*2.06*(1.04+0.18*cheek)
             chin=max(0,min(1,(height-408)/84))
-            lower=height-15*chin*chin
+            lower=height-18*chin*chin
             fullness=max(0,1-abs(height-423)/78)*max(0,1-abs(abs(east)-34)/37)
-            forward=(depth-9)*2.34+14*fullness+chin*3
+            profile=(depth-9)*2.34+12*fullness+chin*4
+            eye=max(0.,1.-abs(height-355)/42)
+            bridge=max(0.,1.-abs(height-394)/29)
+            projection=max(0.,min(1.,(depth-31)/28))
+            forward=profile+projection*(eye*14-bridge*12-6*max(0.,1.-abs(height-403)/30))
+            forward-=max(0,1-abs(height-405)/23)*max(0,1-abs(east)/14)*4
             texture_y=height+7*max(0.,1.-abs(height-430)/45)
             yield (across*SCALE,(1170-lower)*SCALE,forward*SCALE,(340+east*2.04)/1312,texture_y/1199,1)
 
@@ -63,6 +68,10 @@ class StrawHat:
                 front=index<count//2
                 column=center+across*span if front else back-across*half
                 projected=level if front else reverse
+                if steps==16:
+                    projected=level+across*across*(14 if down in (124,161,176) else 3)
+                    if not front and down<222:
+                        column=center-span*(0.56+0.44*abs(across))
                 return ((east+across*radius)*SCALE,(1170-down)*SCALE,(forward+depth*sin(angle))*SCALE,
                         column/1312,projected/1199,1)
             for first,last in zip(levels,levels[1:]):
@@ -76,26 +85,30 @@ class StrawHat:
             (0,211,-31,217,221,334,216,180,987,341,191),
             (0,260,-36,227,228,335,255,207,987,345,209),
             (0,312,-47,201,205,337,311,179,987,361,200),
-            (0,355,-77,169,137,333,353,154,987,394,175),
-            (0,414,-89,147,109,332,420,139,987,426,146),
-            (0,468,-70,110,71,347,461,77,987,463,97),
-            (0,492,-57,1,2,335,475,0,987,483,0)])
+            (0,355,-54,177,141,335,351,154,987,394,175),
+            (0,414,-39,155,130,338,411,136,987,426,146),
+            (0,454,-30,121,102,338,440,102,987,463,97),
+            (0,469,-25,1,2,338,467,0,987,472,0)])
         for side in [-1,1]:
+            self.rings(4,[
+                (side*119,362,78,1,1,181,405,0,180,406,0),
+                (side*139,399,81,29,43,184,416,14,183,419,12),
+                (side*126,430,72,1,1,195,435,0,192,430,0)])
             for step in range(2 if self.high else 1):
                 offset=step*78
                 self.rings(4,[
                     (side*130,197,46-offset,37,36,168,221,29,1136,324,21),
                     (side*179,266,66-offset,56,70,174,254,39,1137,345,30),
-                    (side*188,325,76-offset,42,59,164,319,27,1145,394,25),
-                    (side*169,373,62-offset,25,49,165,365,26,1144,422,15),
-                    (side*133,407,101-offset,1,1,187,371,1,1136,426,1)])
+                    (side*188,325,76-offset,42,59,159,288,18,1145,394,25),
+                    (side*165,373,62-offset,25,49,160,317,15,1144,422,15),
+                    (side*141,414,99-offset,1,1,148,362,1,1136,426,1)])
         self.rings(16,[
             (0,18,-19,1,1,327,38,0,983,33,0),
             (0,42,-18,92,87,327,47,74,984,52,77),
             (0,78,-17,159,146,331,78,127,988,84,139),
-            (0,124,-17,193,184,331,99,169,988,126,159),
-            (0,161,-17,202,198,332,125,174,988,206,173),
-            (0,176,-17,210,207,332,130,173,988,215,171),
+            (0,124,-17,193,184,331,93,169,988,126,159),
+            (0,161,-17,202,198,332,120,174,988,206,173),
+            (0,176,-17,210,207,332,129,173,988,215,171),
             (0,198,-15,270,269,334,143,120,985,248,187),
             (0,215,-14,307,290,334,151,116,984,269,229),
             (0,224,-14,308,292,330,155,104,982,287,254),

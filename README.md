@@ -41,7 +41,7 @@ The native capture mode renders actual game frames in a hidden window without re
 
 Set `WIND_PROFILE=3600` to sample each camera for 3,600 frames after 30 warm-up frames, including the first 18 frames of opening the map. Use the Runtime 1 gizlet-run wrapper on the handheld with the package as working directory. Compare average and worst frame time including EndDrawing with 16.8 ms and 18 ms and check for periodic spikes. Desktop hidden runs check submissions only.
 
-Gizlet OS uses a 448×336 framebuffer, static indexed geometry, and a 1,984-triangle courier. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices. The web player renders at 1024×768 and the desktop at 1792×1344 with more detailed character meshes. Use `WIND_LITE=1` to capture the portable rendering path on desktop. Profiling automatically selects this path.
+Gizlet OS uses a 448×336 framebuffer, static indexed geometry, and a 1,936-triangle courier. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices. The web player renders at 1024×768 and the desktop at 1792×1344 with more detailed character meshes. Use `WIND_LITE=1` to capture the portable rendering path on desktop. Profiling automatically selects this path.
 
 ## Packages
 

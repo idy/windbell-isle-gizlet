@@ -248,7 +248,7 @@ class Skipper:
                     apple = max(0,1-abs(level-1510)/58)*max(0,1-abs(abs(lateral)-0.52)*2.75)
                     lips = max(0,1-abs(level-1481)/27)*max(0,1-abs(lateral)*3.1)
                     sockets = max(0,1-abs(level-1566)/34)*max(0,1-abs(abs(lateral)-0.43)*3.1)
-                    forward += (21*bridge+21*apple+8*lips-7*sockets)/thick
+                    forward += (18*bridge+14*apple+7*lips-5*sockets)/thick
                 edge = lateral ** 2
                 rise = inset = 0
                 if drape:
@@ -285,10 +285,10 @@ class Skipper:
             (1542, 2, 162, 176, 226, 77, 228, 78, 1112),
             (1525, 7, 154, 179, 235, 67, 237, 71, 1106),
             (1501, 16, 124, 157, 248, 53, 247, 61, 1097),
-            (1481, 23, 111, 150, 259, 46, 253, 54, 1091),
-            (1457, 40, 97, 128, 271, 36, 261, 41, 1080),
-            (1434, 62, 66, 91, 285, 25, 267, 24, 0),
-            (1420, 91, 0, 0, 292, 0, 273, 0, 0),
+            (1481, 23, 116, 147, 259, 46, 253, 54, 1091),
+            (1457, 41, 99, 121, 271, 36, 261, 41, 1080),
+            (1438, 67, 65, 84, 282, 25, 267, 24, 0),
+            (1421, 100, 0, 0, 292, 0, 273, 0, 0),
         ]
         if not self.detailed:
             skull = [row for index, row in enumerate(skull) if index not in (4, 6, 8, 10)]
