@@ -1,26 +1,14 @@
 from math import sin, cos, pi, tau
 from pathlib import Path
 from struct import pack
-import json
+import sys
+
+sys.dont_write_bytecode = True
+from shared_head import registration, triangles as head_triangles
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SCALE = 1.52 / 1010
-CONTOURS = json.loads((ROOT/"art/sections.json").read_text())
-
-
-def cheek(level, radius, front, depth, lateral, forward):
-    samples=CONTOURS.get(str(level))
-    if not samples or forward<=0.01 or level>369:
-        return front+depth*forward
-    target=abs(lateral)*samples[-1][0]*0.96
-    upper=next((index for index,item in enumerate(samples) if item[0]>=target),len(samples)-1)
-    start, end=samples[max(0,upper-1)],samples[upper]
-    weight=max(0,(target-start[0])/max(0.001,end[0]-start[0]))
-    profile=start[1]+(end[1]-start[1])*weight
-    rounded=(profile-30.)/max(1.,samples[0][1]-30.)
-    transfer=min(1.,forward*2.5)*min(1.,radius/65.)
-    return front+depth*(forward+(rounded-forward)*transfer*0.44)
 
 
 def world(east, down, front):
@@ -46,10 +34,8 @@ class Courier:
     def tube(self, bone, rows, sides, back=True):
         if not self.detailed and bone==1 and rows[0][1] in (384,279):
             return
-        count = sides * 2 if self.detailed else {18:12,12:8,10:6,8:6,6:4,4:4}[sides]
-        if not self.detailed and sides==18:
-            rows=[row for row in rows if row[1] not in (64,301,361)]
-        elif not self.detailed and len(rows)>13:
+        count = sides * 2 if self.detailed else {12:8,10:6,8:6,6:4,4:4}[sides]
+        if not self.detailed and len(rows)>13:
             rows=[row for index,row in enumerate(rows) if index not in (4,9)]
         for index in range(count):
             rear = index >= count // 2 and back
@@ -58,14 +44,6 @@ class Courier:
                 phase = tau * column / count
                 lateral = cos(phase)
                 position = east + lateral * radius, down, front + sin(phase) * depth
-                if bone==1 and sides==18:
-                    relief=cheek(down,radius,front,depth,lateral,sin(phase))
-                    weight=max(0, sin(phase))
-                    ridge=max(0.,1-abs(lateral)*3.6)
-                    nose=max(0,1-abs(down-321)/37)*ridge
-                    socket=max(0,1-abs(down-282)/41)*max(0,1-abs(abs(lateral)-0.4)*3)
-                    lips=max(0,1-abs(down-355)/15)*ridge
-                    position=(east+lateral*radius,down,relief+weight*(nose*23-socket*7+lips*6))
                 if rear and reverse:
                     center, level, half = reverse
                     lateral = -lateral
@@ -85,24 +63,24 @@ class Courier:
             self.facet(bone, left, below, across, right)
 
     def head(self):
-        self.tube(1, [
-            (0,53,-12,0.1,0.1,469,75,0,1323,75,0),
-            (0,64,-15,67,68,463,85,102,1321,93,105),
-            (0,96,-18,123,122,459,132,196,1325,142,184),
-            (0,145,-20,171,166,456,214,268,1325,225,266),
-            (0,206,-21,196,188,454,331,319,1324,327,318),
-            (0,243,-22,200,189,462,398,330,1328,397,327),
-            (0,282,-16,182,169,470,477,315,1320,478,299),
-            (0,301,-10,171,165,473,511,294,1324,510,282),
-            (0,321,-2,158,163,474,551,278,1326,532,273),
-            (0,335,4,150,157,476,572,246,1324,553,246),
-            (0,355,14,131,147,476,605,207,1324,593,209),
-            (0,361,20,117,139,475,618,180,1322,604,179),
-            (0,369,25,109,132,475,633,157,1321,618,158),
-            (0,388,51,78,98,475,663,99,1321,653,101),
-            (0,400,82,42,52,475,684,40,1319,667,38),
-            (0,404,104,0.1,0.1,475,686,0,1319,671,0)
-        ],18)
+        atlas = [
+            (53,469,75,0,1323,75,0), (64,463,85,102,1321,93,105),
+            (96,459,132,196,1325,142,184), (145,456,214,268,1325,225,266),
+            (206,454,331,319,1324,327,318), (243,462,398,330,1328,397,327),
+            (282,470,477,315,1320,478,299), (301,473,511,294,1324,510,282),
+            (321,474,551,278,1326,532,273), (335,476,572,246,1324,553,246),
+            (355,476,605,207,1324,593,209), (361,475,618,180,1322,604,179),
+            (369,475,633,157,1321,618,158), (388,475,663,99,1321,653,101),
+            (400,475,684,40,1319,667,38), (404,475,686,0,1319,671,0)
+        ]
+        for rear, points in head_triangles(self.detailed):
+            corners=[]
+            for east,level,depth,lateral in points:
+                down=225.2+1.11*level
+                center,row,half,back,reverse,span=registration(atlas,down)
+                texel=(back-lateral*span,reverse) if rear else (center+lateral*half,row)
+                corners.append(((east*1.456,down,depth*1.245-14),texel))
+            self.facet(1,*corners)
         self.tube(0, [(0,346,0,44,46,284,387,26),(0,434,0,42,43,282,412,21)],8)
         for side in [-1,1]:
             def strand(rows, count=6):
@@ -248,6 +226,7 @@ class Courier:
         self.vial()
         name = "courier-hd.mesh" if self.detailed else "courier.mesh"
         triangles = len(self.vertices) // 3
+        assert triangles <= (6500 if self.detailed else 2000)
         print(name, triangles)
         output = ROOT / "assets" / "models" / name
         with output.open("wb") as stream:

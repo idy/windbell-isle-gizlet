@@ -16,7 +16,7 @@ from mathutils import Vector
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from minnow_body import VERTEX, clamp, leg_point, profile, read_body, rounded, section, simplify
-from retarget import Face
+from shared_head import registration, triangles as head_triangles
 
 
 SHEET = (1122, 1402)
@@ -192,13 +192,6 @@ def clothing_uv(point, joint, rear):
     return center + side * (offset + lateral), row
 
 
-def cheek(samples, lateral, forward):
-    distance = abs(lateral) * samples[-1][0]
-    depth, = profile(samples, distance)
-    ratio = (depth - samples[-1][1]) / (samples[0][1] - samples[-1][1])
-    return forward + (ratio - forward) * min(0.68, forward * 1.2)
-
-
 class Skipper:
     def __init__(self, detailed):
         self.detailed = detailed
@@ -233,7 +226,7 @@ class Skipper:
                     mirror = [Vector((-point.x, point.y, point.z)) for point in reversed(triangle)]
                     self.triangle([(point, clothing_uv(point, joint + 1, rear)) for point in mirror])
 
-    def loft(self, rows, counts, contours=None, drape=False):
+    def loft(self, rows, counts, drape=False):
         count = counts[1 if self.detailed else 0]
         rings = []
         for band, row in enumerate(rows):
@@ -242,13 +235,6 @@ class Skipper:
             for step in range(count):
                 phase = tau * step / count
                 lateral, forward = cos(phase), sin(phase)
-                if contours and band in contours and 0 < step < count // 2:
-                    forward = cheek(contours[band], lateral, forward)
-                    bridge = max(0,1-abs(level-1525)/70)*max(0,1-abs(lateral)*3.8)
-                    apple = max(0,1-abs(level-1510)/58)*max(0,1-abs(abs(lateral)-0.52)*2.75)
-                    lips = max(0,1-abs(level-1481)/27)*max(0,1-abs(lateral)*3.1)
-                    sockets = max(0,1-abs(level-1566)/34)*max(0,1-abs(abs(lateral)-0.43)*3.1)
-                    forward += (18*bridge+14*apple+7*lips-5*sockets)/thick
                 edge = lateral ** 2
                 rise = inset = 0
                 if drape:
@@ -271,32 +257,25 @@ class Skipper:
                 if corners[2][0] != corners[3][0]:
                     self.triangle([corners[0], corners[2], corners[3]])
 
-    def head(self, base):
+    def head(self):
         self.joint = 1
-        skull = [
-            (1810, -32, 0, 0, 76, 0, 108, 0, 0),
-            (1794, -29, 82, 86, 92, 45, 116, 47, 0),
-            (1756, -21, 144, 138, 114, 74, 132, 78, 0),
-            (1704, -12, 184, 179, 141, 94, 154, 95, 1210),
-            (1663, -8, 193, 190, 162, 94, 173, 96, 1180),
-            (1621, -5, 195, 190, 184, 95, 192, 96, 1150),
-            (1593, -4, 190, 186, 199, 90, 205, 94, 1137),
-            (1566, -2, 174, 179, 213, 83, 216, 85, 1124),
-            (1542, 2, 162, 176, 226, 77, 228, 78, 1112),
-            (1525, 7, 154, 179, 235, 67, 237, 71, 1106),
-            (1501, 16, 124, 157, 248, 53, 247, 61, 1097),
-            (1481, 23, 116, 147, 259, 46, 253, 54, 1091),
-            (1457, 41, 99, 121, 271, 36, 261, 41, 1080),
-            (1438, 67, 65, 84, 282, 25, 267, 24, 0),
-            (1421, 100, 0, 0, 292, 0, 273, 0, 0),
+        atlas = [
+            (1421, 292, 0, 273, 0), (1438, 282, 25, 267, 24),
+            (1457, 271, 36, 261, 41), (1481, 259, 46, 253, 54),
+            (1501, 248, 53, 247, 61), (1525, 235, 67, 237, 71),
+            (1542, 226, 77, 228, 78), (1566, 213, 83, 216, 85),
+            (1593, 199, 90, 205, 94), (1621, 184, 95, 192, 96),
+            (1663, 162, 94, 173, 96), (1704, 141, 94, 154, 95),
+            (1756, 114, 74, 132, 78), (1794, 92, 45, 116, 47), (1810, 76, 0, 108, 0)
         ]
-        if not self.detailed:
-            skull = [row for index, row in enumerate(skull) if index not in (4, 6, 8, 10)]
-        base.face = base.expression("MTH_Fun")
-        contours = {index: base.section(row[-1] / 1000) for index, row in enumerate(skull) if row[-1]}
-        self.loft([(0, level, front, width, depth, 269, down, span, 850, back, half)
-                   for level, front, width, depth, down, span, back, half, altitude in skull],
-                  (16, 28), contours)
+        for rear, points in head_triangles(self.detailed):
+            corners = []
+            for east, level, depth, lateral in points:
+                height = 1619 - level * 1.23
+                row, half, back, span = registration(atlas, height)
+                texel = (850 - lateral * span, back) if rear else (269 + lateral * half, row)
+                corners.append(((east * 1.435, height, depth * 1.32 - 6), texel))
+            self.triangle(corners)
         self.loft([
             (0, 1930, -94, 0, 0, 271, 12, 0, 850, 12, 0),
             (6, 1915, -94, 68, 58, 274, 27, 37, 850, 26, 38),
@@ -416,8 +395,8 @@ class Skipper:
                 (side * 75, 1172 - 12 * side, 134, 0, 0, 270 + side * 60, 471 + side * 15, 0),
             ], (4, 8))
 
-    def build(self, base, faces, destination):
-        self.head(base)
+    def build(self, faces, destination):
+        self.head()
         self.scarf()
         print("Head and scarf", len(self.vertices) // 3)
         self.body(faces)
@@ -552,9 +531,9 @@ def main():
     art.mkdir(parents=True, exist_ok=True)
     models.mkdir(parents=True, exist_ok=True)
     faces = read_body(source)
-    Skipper(False).build(Face(source), faces, models / "skipper.mesh")
+    Skipper(False).build(faces, models / "skipper.mesh")
     detailed = Skipper(True)
-    detailed.build(Face(source), faces, models / "skipper-hd.mesh")
+    detailed.build(faces, models / "skipper-hd.mesh")
     rig_mesh(detailed.vertices, sheet)
     save_scene(art)
 

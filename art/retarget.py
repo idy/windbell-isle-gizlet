@@ -22,7 +22,6 @@ class Face:
             raise ValueError("Unexpected VRM license")
         primitives = self.doc["meshes"][0]["primitives"]
         self.face = self.read(primitives[0]["attributes"]["POSITION"])
-        self.skin = self.read(primitives[7]["indices"])
         self.keys = dict(zip(primitives[0]["extras"]["targetNames"], primitives[0]["targets"]))
 
     def read(self, index):
@@ -39,27 +38,9 @@ class Face:
         delta = self.read(self.keys["Face.M_F00_000_00_Fcl_"+name]["POSITION"])
         return [[base+shift for base,shift in zip(vertex,move)] for vertex,move in zip(self.face,delta)]
 
-    def section(self, altitude):
-        samples = []
-        for first, second, third in zip(self.skin[::3],self.skin[1::3],self.skin[2::3]):
-            points = [self.face[index[0]] for index in (first,second,third)]
-            for start, end in zip(points,points[1:]+points[:1]):
-                if start[1] <= altitude < end[1]:
-                    weight = (altitude-start[1])/(end[1]-start[1])
-                    east = abs(start[0]+weight*(end[0]-start[0]))
-                    depth = -start[2]-weight*(end[2]-start[2])
-                    if depth>0.031:
-                        samples.append((east,depth))
-        samples.sort()
-        return [[round(length*1000,4) for length in point] for point in samples]
-
 
 def extract(path):
     base=Face(path)
-    data={}
-    for level in [206,243,282,317,343,369,388]:
-        data[level]=base.section(1.125+(292-level)/1600)
-    (ROOT/"art/sections.json").write_text(json.dumps(data, separators=(",",":"))+"\n")
     upper=[648,635,631,643]
     lower=[648,619,612,643]
     lip_top=[1936,1946,1948,1951]

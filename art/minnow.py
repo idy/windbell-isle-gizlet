@@ -1,4 +1,4 @@
-"""Run in Blender with -- path/to/avatar.vrm path/to/body-output."""
+"""Run in Blender with -- path/to/body-output."""
 
 import json
 from math import cos, sin, tau
@@ -7,50 +7,27 @@ from struct import pack, Struct
 import sys
 
 import bpy
-import bmesh
 
 ART=Path(__file__).resolve().parent
 ROOT=ART.parent
 sys.path.insert(0,str(ART))
 sys.dont_write_bytecode=True
-from minnow_body import simplify
-from retarget import Face
+from shared_head import registration, triangles as head_triangles
 
 VERTEX=Struct("<5fB")
 SCALE=0.73/650
 
 
-def face_points(base, detailed):
-    head=bmesh.new()
-    lookup={}
-    for first,second,third in zip(base.skin[::3],base.skin[1::3],base.skin[2::3]):
-        face=[]
-        for key, in (first,second,third):
-            if key not in lookup:
-                east,up,depth=base.face[key]
-                lookup[key]=head.verts.new((-east*1000,up*1000,-depth*1000))
-            face.append(lookup[key])
-        head.faces.new(face)
-    bmesh.ops.remove_doubles(head,verts=list(head.verts),dist=0.04)
-    bmesh.ops.holes_fill(head,edges=[edge for edge in head.edges if edge.is_boundary])
-    bmesh.ops.triangulate(head,faces=list(head.faces))
-    triangles=simplify(head,900 if detailed else 136)
-    for triangle in triangles:
-        for east,up,depth in triangle:
-            height=492-(up-1059.2)*1.91
-            cheek=max(0,min(1,(height-358)/94))
-            across=east*2.06*(1.04+0.18*cheek)
-            chin=max(0,min(1,(height-408)/84))
-            lower=height-18*chin*chin
-            fullness=max(0,1-abs(height-423)/78)*max(0,1-abs(abs(east)-34)/37)
-            profile=(depth-9)*2.34+12*fullness+chin*4
-            eye=max(0.,1.-abs(height-355)/42)
-            bridge=max(0.,1.-abs(height-394)/29)
-            projection=max(0.,min(1.,(depth-31)/28))
-            forward=profile+projection*(eye*14-bridge*12-6*max(0.,1.-abs(height-403)/30))
-            forward-=max(0,1-abs(height-405)/23)*max(0,1-abs(east)/14)*4
-            texture_y=height+7*max(0.,1.-abs(height-430)/45)
-            yield (across*SCALE,(1170-lower)*SCALE,forward*SCALE,(340+east*2.04)/1312,texture_y/1199,1)
+def face_points(detailed):
+    jaw=[(133,170),(360,159),(392,132),(418,117),(444,103),(467,79),(480,48),(486,16)]
+    for _,points in head_triangles(detailed,front_only=True):
+        for east,level,depth,_ in points:
+            down=316.0+level*0.958
+            row=min(486,310+level*1.13)
+            limit,=registration(jaw,row)
+            offset=min(abs(east)*1.30,limit)
+            column=340+(-offset if east<0 else offset)
+            yield (east*1.30*SCALE,(1170-down)*SCALE,(depth*1.21-6)*SCALE,column/1312,row/1199,1)
 
 
 class StrawHat:
@@ -91,9 +68,9 @@ class StrawHat:
             (0,469,-25,1,2,338,467,0,987,472,0)])
         for side in [-1,1]:
             self.rings(4,[
-                (side*119,362,78,1,1,181,405,0,180,406,0),
-                (side*139,399,81,29,43,184,416,14,183,419,12),
-                (side*126,430,72,1,1,195,435,0,192,430,0)])
+                (side*141,364,40,1,1,181,405,0,180,406,0),
+                (side*146,392,52,18,21,184,416,12,183,419,12),
+                (side*126,412,53,1,1,195,435,0,192,430,0)])
             for step in range(2 if self.high else 1):
                 offset=step*78
                 self.rings(4,[
@@ -119,11 +96,11 @@ class StrawHat:
         return self.data
 
 
-def build(source,work,detailed):
+def build(work,detailed):
     size="hd" if detailed else "lite"
     name="minnow-hd" if detailed else "minnow"
     points=list(VERTEX.iter_unpack((work/f"minnow-{size}.body").read_bytes()))
-    points.extend(face_points(source,detailed))
+    points.extend(face_points(detailed))
     points.extend(StrawHat(detailed).accessories())
     pivots=json.loads((work/"minnow-joints.json").read_text())
     count=len(points)//3
@@ -211,8 +188,7 @@ def export(vertices,pivots):
 
 
 if __name__=="__main__":
-    source,work=map(Path,sys.argv[sys.argv.index("--")+1:])
-    base=Face(source)
+    work,=map(Path,sys.argv[sys.argv.index("--")+1:])
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    build(base,work,False)
-    export(*build(base,work,True))
+    build(work,False)
+    export(*build(work,True))
