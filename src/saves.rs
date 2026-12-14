@@ -56,7 +56,7 @@ impl Writer {
     pub fn open(check: bool) -> (Self, Save) {
         Self::open_in(directory(), check)
     }
-    fn open_in(folder: PathBuf, check: bool) -> (Self, Save) {
+    pub(crate) fn open_in(folder: PathBuf, check: bool) -> (Self, Save) {
         let loaded = if check {
             Ok(Save::default())
         } else if cfg!(target_arch = "wasm32") && env::var_os("WIND_SAVE_READ_FAILED").is_some() {
@@ -72,8 +72,30 @@ impl Writer {
             let (sender, receiver) = mpsc::channel::<Save>();
             let status = failed.clone();
             let handle = thread::spawn(move || {
-                for state in receiver {
-                    status.store(persist(&folder, &state).is_err(), Ordering::Relaxed);
+                use std::time::Duration;
+
+                while let Ok(mut state) = receiver.recv() {
+                    let mut delay = Duration::from_millis(100);
+                    loop {
+                        if let Some(latest) = receiver.try_iter().last() {
+                            state = latest;
+                        }
+                        let failed = persist(&folder, &state).is_err();
+                        status.store(failed, Ordering::Relaxed);
+                        if !failed {
+                            break;
+                        }
+                        match receiver.recv_timeout(delay) {
+                            Ok(latest) => state = latest,
+                            Err(mpsc::RecvTimeoutError::Timeout) => {
+                                delay = (delay * 2).min(Duration::from_secs(2));
+                            }
+                            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                                status.store(persist(&folder, &state).is_err(), Ordering::Relaxed);
+                                return;
+                            }
+                        }
+                    }
                 }
             });
             (sender, handle)
@@ -107,7 +129,7 @@ impl Writer {
         }
     }
     pub fn failed(&self) -> bool {
-        self.failed.swap(false, Ordering::Relaxed)
+        self.failed.load(Ordering::Relaxed)
     }
 }
 #[cfg(not(target_arch = "wasm32"))]
@@ -140,6 +162,40 @@ mod tests {
         .into_iter();
         assert_eq!(load(|| attempts.next().unwrap()).unwrap(), progress);
         assert!(load(|| Err(io::ErrorKind::PermissionDenied.into())).is_err());
+    }
+
+    #[test]
+    fn retries_a_failed_checkpoint_without_another_save_trigger() -> io::Result<()> {
+        use std::time::{Duration, Instant};
+
+        let folder = env::temp_dir().join(format!("windbell-retry-{}", std::process::id()));
+        fs::create_dir(&folder)?;
+        let blocker = folder.join("voyage.tmp");
+        fs::create_dir(&blocker)?;
+        let progress = Save {
+            begun: true,
+            taught: true,
+            order: vec![1, 2],
+            safe: 5,
+            ..Save::default()
+        };
+        let (writer, _) = Writer::open_in(folder.clone(), false);
+        writer.write(&progress);
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while !writer.failed() {
+            assert!(Instant::now() < deadline, "write failure was not reported");
+            thread::sleep(Duration::from_millis(10));
+        }
+        fs::remove_dir(&blocker)?;
+        let file = folder.join("voyage.json");
+        while !file.is_file() || writer.failed() {
+            assert!(Instant::now() < deadline, "checkpoint was not retried");
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(load(|| fs::read(&file))?, progress);
+        drop(writer);
+        fs::remove_file(file)?;
+        fs::remove_dir(folder)
     }
 
     #[test]

@@ -524,6 +524,21 @@ fn postgame_bridge_stays_open_for_late_delivery_and_replay() {
 }
 
 #[test]
+fn last_step_on_the_moving_board_still_restores_the_near_bank() {
+    let mut game = new_journey();
+    to_pass(&mut game);
+    to_bridge(&mut game);
+    catch_bridge(&mut game);
+    until(&mut game, walk(LEFT), |state| state.pos.x <= -53.5);
+    assert!(game.pos.x > -54. && game.grounded);
+    assert_eq!(game.save.safe, 2);
+    let restored = Game::new(game.save.clone(), true);
+    assert_eq!(restored.pos, SAFE[2]);
+    until(&mut game, walk(LEFT), |state| state.pos.x <= -54.1);
+    assert_eq!(game.save.safe, 3);
+}
+
+#[test]
 fn carried_wind_mistimed_catch_and_midbridge_release_all_allow_retry() {
     let mut game = new_journey();
     to_pass(&mut game);

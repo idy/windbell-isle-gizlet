@@ -8,6 +8,8 @@ mod mesh;
 mod motion;
 #[cfg(test)]
 mod playthrough;
+#[cfg(not(target_os = "emscripten"))]
+mod profile;
 mod props;
 mod render;
 mod saves;
@@ -294,8 +296,11 @@ impl App {
         }
     }
     fn tick(&mut self) {
-        let mut keys = self.input.read(unsafe { ray::GetTime() });
+        let keys = self.input.read(unsafe { ray::GetTime() });
         let elapsed = unsafe { ray::GetFrameTime() }.clamp(0.001, 0.08);
+        self.advance(keys, elapsed);
+    }
+    fn advance(&mut self, mut keys: Keys, elapsed: f32) {
         let steps = (elapsed * 60. - 0.01).ceil().max(1.) as usize;
         for _ in 0..steps {
             self.game.update(keys, elapsed / steps as f32);
@@ -320,12 +325,11 @@ impl App {
             self.saves.write(&self.game.save);
             self.game.dirty = false;
         }
-        if self.saves.failed() {
-            self.game
-                .tell("存档写入失败", "Could not save your journey");
-        }
     }
     fn draw(&mut self, capture: Option<&str>) -> Stats {
+        self.draw_frame(capture, || {})
+    }
+    fn draw_frame(&mut self, capture: Option<&str>, before_present: impl FnOnce()) -> Stats {
         let mut stats = Stats::default();
         let ending =
             self.game.screen == Screen::Finale && self.game.save.kite == 2 && self.game.page == 2;
@@ -378,6 +382,15 @@ impl App {
                     "读档失败 · 本次不会覆盖存档",
                     "Save unavailable • progress protected",
                 );
+            } else if self.saves.failed() {
+                let warning = self
+                    .game
+                    .local("存档写入失败", "Could not save your journey");
+                match self.game.screen {
+                    Screen::Play => hud.body = warning,
+                    Screen::Title | Screen::Pause => hud.hint = warning,
+                    _ => (),
+                }
             }
             stats.vertices = self.ui.draw(&hud)
                 + if self.game.screen == Screen::Pause {
@@ -404,6 +417,7 @@ impl App {
                 }
                 ray::UnloadImage(shot);
             }
+            before_present();
             ray::EndDrawing();
         }
         stats
@@ -488,7 +502,7 @@ fn start() {
         {
             let mut app = app;
             if let Some(frames) = profile {
-                profile_game(&mut app, frames);
+                profile::run(&mut app, frames);
             } else if let Some(dir) = capture {
                 if env::var_os("WIND_REEL").is_some() {
                     capture_motion(&mut app, PathBuf::from(dir));
@@ -686,83 +700,4 @@ fn capture_game(app: &mut App, folder: PathBuf) {
         let stats = app.draw(path.to_str());
         println!("{name} {stats:?}");
     }
-}
-
-#[cfg(not(target_os = "emscripten"))]
-fn profile_game(app: &mut App, frames: usize) {
-    use glam::vec3;
-    use std::time::Instant;
-    const WARM: usize = 30;
-    let mut exceeded = false;
-    for (station, anchor) in [
-        ("pier", SAFE[0]),
-        ("mill", SAFE[2]),
-        ("falls", vec3(-14., 11., -56.)),
-        ("tide", vec3(49., 3., 8.)),
-        ("tower", vec3(5., 22., 2.)),
-        ("pass", SAFE[6]),
-        ("sweep", SAFE[1]),
-        ("pause", SAFE[6]),
-    ] {
-        let mut peak = Stats::default();
-        let mut worst = 0.0_f64;
-        let mut sum = 0.;
-        let mut times = Vec::with_capacity(frames);
-        app.game.screen = Screen::Play;
-        app.game.save.order = vec![1, 0, 2];
-        app.game.save.taught = true;
-        app.game.save.bridge = true;
-        app.game.restore();
-        for index in 0..(frames + WARM) {
-            let started = Instant::now();
-            let angle = index as f32 * std::f32::consts::TAU / 180.;
-            let game = &mut app.game;
-            let _keys = app.input.read(unsafe { ray::GetTime() });
-            game.update(Keys::default(), 1. / 60.);
-            game.pos = if station == "sweep" {
-                let distance = 34. + 6. * (angle * 2.).sin();
-                vec3(distance * angle.cos(), 6., distance * angle.sin())
-            } else {
-                anchor
-            };
-            game.screen = if station == "pause" && index >= WARM {
-                Screen::Pause
-            } else {
-                Screen::Play
-            };
-            game.glide = matches!(station, "tower" | "falls" | "sweep");
-            game.pulse = 0.4;
-            game.velocity = 0.;
-            game.grounded = !game.glide;
-            game.yaw = angle;
-            game.facing = angle;
-            game.pitch = 0.32 + angle.sin() * 0.24;
-            let stats = app.draw(None);
-            let elapsed = started.elapsed().as_secs_f64() * 1000.;
-            if index >= WARM {
-                if station == "pause" && index < WARM + 18 {
-                    println!("pause +{} {stats:?} {elapsed:.3} ms", index - WARM);
-                }
-                peak.calls = peak.calls.max(stats.calls);
-                peak.tris = peak.tris.max(stats.tris);
-                peak.vertices = peak.vertices.max(stats.vertices);
-                times.push(elapsed);
-                sum += elapsed;
-                worst = worst.max(elapsed);
-                exceeded |= stats.tris > 18000
-                    || stats.calls > 30
-                    || stats.vertices > if station == "pause" { 1760 } else { 480 };
-            }
-        }
-        times.sort_by(f64::total_cmp);
-        let average = sum / frames as f64;
-        println!(
-            "{station} peak={peak:?} avg={average:.3} p95={:.3} worst={worst:.3} ms",
-            times[frames * 95 / 100]
-        );
-        if cfg!(feature = "gizlet-os") {
-            exceeded |= average > 16.8 || worst > 18.;
-        }
-    }
-    assert!(!exceeded, "Rendering budget exceeded");
 }

@@ -647,9 +647,19 @@ impl Game {
             return;
         }
         for (index, spot) in SAFE.iter().enumerate() {
-            if self.pos.distance(*spot) < 2.35 {
-                self.checkpoint(index);
+            if self.pos.distance(*spot) >= 2.35 {
+                continue;
             }
+            if index == 3
+                && !self.tiles.iter().any(|tile| {
+                    tile.kind == Tile::Plank
+                        && tile.covers(spot.xz(), 0.)
+                        && tile.covers(self.pos.xz(), 0.)
+                })
+            {
+                continue;
+            }
+            self.checkpoint(index);
         }
         for (index, spot) in SHARDS.iter().enumerate() {
             if self.save.shards & (1 << index) == 0 && self.pos.distance(*spot) < 1.3 {

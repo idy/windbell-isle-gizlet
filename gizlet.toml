@@ -1,6 +1,6 @@
 id = "io.github.idy.windbell-isle"
 name = "Windbell Isle"
-version = "1.0.0"
+version = "1.0.1"
 kind = "app"
 category = "game"
 platform = "native"
