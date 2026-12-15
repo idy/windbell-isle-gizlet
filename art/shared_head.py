@@ -1,14 +1,25 @@
-"""Sample the fitted chibi face at both in-game levels of detail."""
+"""Build both levels of detail from the child or adult portrait."""
 
 import json
 from functools import lru_cache
 from math import exp
 from pathlib import Path
 
-PROFILE = Path(__file__).with_name("profile.json")
-FINE = [96, 83, 64, 43, 22, 3, -11, -29, -40, -46, -49, -51, -53, -56, -61, -66, -72, -76, -79]
-COARSE = [96, 70, 38, 3, -29, -40, -49, -55, -61, -72, -78]
-CHIN = (0.0, -81.4, 59.8, 0.0)
+CHILD_PROFILE = Path(__file__).with_name("profile.json")
+CHILD_FINE = [96, 83, 64, 43, 22, 3, -11, -29, -40, -46, -49, -51, -53, -56, -61, -66, -72, -76, -79]
+CHILD_COARSE = [96, 70, 38, 3, -29, -40, -49, -55, -61, -72, -78]
+CHILD_CHIN = (0.0, -81.4, 59.8, 0.0)
+
+# Preserve the original v1.0.2 portrait separately from the chibi bake.
+ADULT_PROFILE = Path(__file__).with_name("adult-profile.json")
+ADULT_FINE = [96, 83, 64, 43, 22, 5, -8, -24, -35, -44, -49, -55, -62, -68, -75, -81, -87]
+ADULT_COARSE = [96, 70, 38, 5, -24, -35, -44, -52, -62, -74, -84]
+ADULT_CHIN = (0.0, -90.65, 65.0, 0.0)
+
+
+def child_point(east, up, depth):
+    """Shared proportions in game axes. Scale uniformly for each child's body."""
+    return east * 2.04, up * 1.91, depth * 1.84
 
 
 def cut(meshes, height):
@@ -46,7 +57,7 @@ def face_surface(x, z):
 def build_profile(face, scalp):
     meshes = [(face, {1, 7}), (scalp, {0})]
     rows = {}
-    for height in sorted(set(FINE + COARSE)):
+    for height in sorted(set(CHILD_FINE + CHILD_COARSE)):
         segments = cut(meshes, height)
         width = min(max(end[0] for start, end in segments), -min(start[0] for start, end in segments))
         front, back = [], []
@@ -78,18 +89,29 @@ def build_profile(face, scalp):
                 for step in range(21)
             ]
         rows[str(height)] = [round(width, 4), front, back]
-    PROFILE.write_text(json.dumps(rows, separators=(",", ":")) + "\n")
+    CHILD_PROFILE.write_text(json.dumps(rows, separators=(",", ":")) + "\n")
 
 
-@lru_cache(maxsize=1)
-def profile():
-    return json.loads(PROFILE.read_text())
+@lru_cache(maxsize=2)
+def profile(path):
+    rows = json.loads(path.read_text())
+    if path == ADULT_PROFILE:
+        # Bridge the old open eye sockets for the painted eyelids. Keep the
+        # original silhouette, brow, nose and lower face.
+        brow, cheek = rows["-8"][1], rows["-44"][1]
+        for height in (-24, -35):
+            _, front, back = rows[str(height)]
+            t = (-height - 8) / 36
+            for i in range(1, len(front)):
+                front[i] = brow[i] * (1 - t) + cheek[i] * t
+            back[-1] = front[-1]
+    return rows
 
 
-def ring(height, detailed, reverse):
-    width, front, back = profile()[str(height)]
+def ring(path, height, detailed, reverse):
+    width, front, back = profile(path)[str(height)]
     side = [20, 18, 16, 12, 9, 6, 3, 0] if detailed else [20, 16, 9, 0]
-    if not reverse and -55 <= height <= -40:
+    if path == CHILD_PROFILE and not reverse and -55 <= height <= -40:
         # Concentrate samples at the tip without increasing the handheld budget.
         side = [20, 18, 16, 12, 8, 4, 1, 0] if detailed else [20, 15, 5, 0]
     if reverse and detailed:
@@ -101,9 +123,17 @@ def ring(height, detailed, reverse):
     return [(width * step / 20.0, height, samples[abs(step)], step / 20.0) for step in across]
 
 
-def triangles(detailed, front_only=False):
-    for reverse in [False] if front_only else [False, True]:
-        rows = [ring(height, detailed, reverse) for height in (FINE if detailed else COARSE)]
+def child_triangles(detailed):
+    return triangles(CHILD_PROFILE, CHILD_FINE if detailed else CHILD_COARSE, CHILD_CHIN, detailed)
+
+
+def adult_triangles(detailed):
+    return triangles(ADULT_PROFILE, ADULT_FINE if detailed else ADULT_COARSE, ADULT_CHIN, detailed)
+
+
+def triangles(path, heights, chin, detailed):
+    for reverse in (False, True):
+        rows = [ring(path, height, detailed, reverse) for height in heights]
         for upper, lower in zip(rows, rows[1:]):
             for index in range(len(upper) - 1):
                 yield reverse, (upper[index], upper[index + 1], lower[index + 1])
@@ -111,7 +141,7 @@ def triangles(detailed, front_only=False):
         # Front and back have different sample counts. Join both to one tip
         # so looking up from below cannot expose the inside of the head.
         for first, second in zip(rows[-1], rows[-1][1:]):
-            yield reverse, (first, second, CHIN)
+            yield reverse, (first, second, chin)
 
 
 def registration(rows, height):

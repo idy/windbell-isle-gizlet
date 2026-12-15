@@ -2,7 +2,7 @@
 
 from math import cos, sin, tau
 
-from shared_head import CHIN, triangles
+from shared_head import CHILD_CHIN, child_point, child_triangles
 
 
 def head(actor):
@@ -13,7 +13,7 @@ def head(actor):
         if panel in ("face", "neck"):
             # Match the cheek UVs at the jawline. Pull the underside toward
             # the chin texel so it never samples the mouth or nose.
-            level = height if panel == "face" else CHIN[1] + (height - CHIN[1]) * abs(lateral)
+            level = height if panel == "face" else CHILD_CHIN[1] + (height - CHILD_CHIN[1]) * abs(lateral)
             uv = (512 + 5 * east, 512 - 5 * level)
         elif panel == "temple":
             uv = (1792 - 2 * depth, -768 - 2 * (height - 18))
@@ -26,7 +26,8 @@ def head(actor):
             uv = (1792 + 2 * east, 768 - 2 * (height + 100))
         else:
             uv = (1280 + 2.1 * east, 256 - 2.1 * (height - 21))
-        return (east * 2.04, 231 - height * 1.91, depth * 1.84 + 6), uv
+        x, y, z = child_point(east, height, depth)
+        return (x, 231 - y, z + 6), uv
 
     def surface(rows, panel, wrap=False):
         width = len(rows[0])
@@ -40,7 +41,7 @@ def head(actor):
                     view = "temple" if abs(direction) < 0.4 else ("back" if direction < 0 else "front")
                 actor.facet(1, *(corner(point, view) for point in points))
 
-    for rear, points in triangles(fine):
+    for rear, points in child_triangles(fine):
         if min(point[1] for point in points) >= 64:
             continue
         panel = ("back" if points[0][1] > -49 else "neck") if rear else "face"

@@ -1,10 +1,10 @@
 """Run in Blender with -- path/to/body-output."""
 
 import json
+import sys
 from math import cos, sin, tau
 from pathlib import Path
-from struct import pack, Struct
-import sys
+from struct import Struct, pack
 
 import bpy
 
@@ -12,29 +12,29 @@ ART=Path(__file__).resolve().parent
 ROOT=ART.parent
 sys.path.insert(0,str(ART))
 sys.dont_write_bytecode=True
-from shared_head import registration, triangles as head_triangles
+from shared_head import child_point, child_triangles, registration
 
 VERTEX=Struct("<5fB")
 SCALE=0.73/650
+HEAD_SCALE=1.07
+HEAD_DROP=32
 
 
 def face_points(detailed):
     jaw=[(133,170),(360,159),(392,132),(418,117),(444,103),(467,79),(480,48),(486,16)]
-    for rear,points in head_triangles(detailed):
-        if min(point[1] for point in points)>=38 or (rear and points[0][1]>-72):
+    for rear,points in child_triangles(detailed):
+        if min(point[1] for point in points)>=38 or (rear and points[0][1]>-49):
             continue
-        for across,height,front,_ in points:
-            level,=registration([(-81,161),(-61,110),(-29,43),(3,-9),(96,-170)],height)
-            east=across*1.68
-            depth=front*1.74
-            down=316.0+level*0.958
-            row=min(486,310+level*1.13)
+        for across,height,front,lateral in points:
+            x,y,z=child_point(across,height,front)
+            down=304+HEAD_DROP-y*HEAD_SCALE
+            # Only the painted expression has its own registration.
+            row,=registration([(-81.4,486),(-62,434),(-49,396),(-29,360),(3,300),(96,133)],height)
             limit,=registration(jaw,row)
-            offset=min(abs(east)*1.30,limit)
-            column=340+(-offset if east<0 else offset)
+            column=340+max(-limit,min(limit,across*2.32))
             if rear:
-                column,row=340+across*.28,476+front*.045
-            yield (east*1.30*SCALE,(1170-down)*SCALE,(depth*1.21-6)*SCALE,column/1312,row/1199,1)
+                row=486+(row-486)*abs(lateral)
+            yield (x*HEAD_SCALE*SCALE,(1170-down)*SCALE,(z*HEAD_SCALE-6)*SCALE,column/1312,row/1199,1)
 
 
 class StrawHat:
@@ -45,34 +45,36 @@ class StrawHat:
     def rings(self,steps,levels):
         count=steps*2 if self.high else {4:4,8:6,12:8,16:12}[steps]
         for index in range(count):
-            def point(row,slot):
+            def point(row,slot,front):
                 east,down,forward,radius,depth,center,level,span,back,reverse,half=row
                 angle=tau*slot/count
                 across=cos(angle)
-                front=index<count//2
                 column=center+across*span if front else back-across*half
                 projected=level if front else reverse
                 if steps==16:
-                    projected=level+across*across*(14 if down in (124,161,176) else 3)
-                    if not front and down<222:
-                        column=center-span*(0.56+0.44*abs(across))
-                return ((east+across*radius)*SCALE,(1170-down)*SCALE,(forward+depth*sin(angle))*SCALE,
+                    # The red hatband curves in opposite directions in the two paintings.
+                    bend = 14 if front else -12
+                    projected+=across*across*(bend if down in (124,161,176) else 3)
+                return ((east+across*radius)*SCALE,(1170-down-HEAD_DROP)*SCALE,(forward+depth*sin(angle))*SCALE,
                         column/1312,projected/1199,1)
             for first,last in zip(levels,levels[1:]):
-                corners=[point(first,index),point(first,index+1),point(last,index+1),point(last,index)]
+                # Switch whole strips to the nape texture below the ears. Interpolating
+                # between atlas panels draws a second set of cheeks on the hair.
+                front_band=index<count//2 and not (steps==12 and first[1]>=355)
+                corners=[point(first,index,front_band),point(first,index+1,front_band),
+                         point(last,index+1,front_band),point(last,index,front_band)]
                 self.data.extend(corners[slot] for slot in (0,1,2,0,2,3))
 
     def accessories(self):
+        # The solid hat covers the crown. Spend those triangles under the jaw.
         self.rings(12,[
-            (0,75,-26,26,24,337,161,22,987,327,15),
-            (0,137,-27,185,169,334,208,140,987,329,154),
             (0,211,-31,217,221,334,216,180,987,341,191),
-            (0,260,-36,227,228,335,255,207,987,345,209),
-            (0,312,-47,201,205,337,311,179,987,361,200),
-            (0,355,-54,177,141,335,351,154,987,394,175),
-            (0,414,-39,155,130,338,411,136,987,426,146),
-            (0,454,-30,121,102,338,440,102,987,463,97),
-            (0,469,-25,1,2,338,467,0,987,472,0)])
+            (0,260,-51,227,199,340,265,226,987,345,209),
+            (0,312,-58,201,178,340,313,208,987,361,200),
+            (0,355,-54,177,141,340,351,183,987,394,175),
+            (0,410,-46,153,120,340,411,136,987,426,146),
+            (0,438,-38,105,86,340,440,102,987,450,97),
+            (0,454,-35,1,2,340,467,0,987,472,0)])
         for side in [-1,1]:
             self.rings(4,[
                 (side*141,364,40,1,1,181,405,0,180,406,0),
@@ -88,18 +90,19 @@ class StrawHat:
                     (side*141,414,99-offset,1,1,148,362,1,1136,426,1)])
         self.rings(16,[
             (0,18,-19,1,1,327,38,0,983,33,0),
-            (0,42,-18,92,87,327,47,74,984,52,77),
-            (0,78,-17,159,146,331,78,127,988,84,139),
-            (0,124,-17,193,184,331,93,169,988,126,159),
-            (0,161,-17,202,198,332,120,174,988,206,173),
-            (0,176,-17,210,207,332,129,173,988,215,171),
+            (0,42,-18,92,87,327,47,74,984,52,57),
+            (0,78,-17,159,146,331,78,127,988,84,101),
+            (0,124,-17,193,184,331,93,169,988,138,139),
+            (0,161,-17,202,198,332,120,174,988,180,155),
+            (0,176,-17,210,207,332,129,173,988,204,156),
             (0,198,-15,270,269,334,143,120,985,248,187),
             (0,215,-14,307,290,334,151,116,984,269,229),
             (0,224,-14,308,292,330,155,104,982,287,254),
             (0,222,-14,190,189,46,276,21,692,266,15)])
+        # The torso already extends above the collar. Stop the neck inside it.
         self.rings(8,[
-            (0,431,0,51,52,342,465,29,978,465,21),
-            (0,525,0,29,37,342,503,22,978,505,17)])
+            (0,409,0,51,52,340,462,28,340,462,28),
+            (0,470,0,31,32,340,481,19,340,481,19)])
         return self.data
 
 

@@ -4,10 +4,10 @@ Retarget the CC0 VRoid Project base to Minnow's mother. The last argument
 is the output checkout. Measurements are in millimetres until export.
 """
 
+import sys
 from math import cos, sin, tau
 from pathlib import Path
 from struct import pack
-import sys
 
 import bmesh
 import bpy
@@ -15,9 +15,17 @@ from mathutils import Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from minnow_body import VERTEX, clamp, leg_point, profile, read_body, rounded, section, simplify
-from shared_head import registration, triangles as head_triangles
-
+from minnow_body import (
+    VERTEX,
+    clamp,
+    leg_point,
+    profile,
+    read_body,
+    rounded,
+    section,
+    simplify,
+)
+from shared_head import adult_triangles, registration
 
 SHEET = (1122, 1402)
 PIVOTS = [
@@ -220,6 +228,11 @@ class Skipper:
                     continue
                 rear = normal.z < 0
                 self.joint = joint
+                # Both sides of the exposed neck sample skin. The back painting
+                # places the red scarf higher than the sculpted collar.
+                if joint == 0 and max(point.y for point in triangle) > 1400:
+                    self.triangle([(point, (269 + clamp(point.x * 0.4, -20, 20), 304)) for point in triangle])
+                    continue
                 self.triangle([(point, clothing_uv(point, joint, rear)) for point in triangle])
                 if joint:
                     self.joint = joint + 1
@@ -268,13 +281,18 @@ class Skipper:
             (1663, 162, 94, 173, 96), (1704, 141, 94, 154, 95),
             (1756, 114, 74, 132, 78), (1794, 92, 45, 116, 47), (1810, 76, 0, 108, 0)
         ]
-        for rear, points in head_triangles(self.detailed):
+        for rear, points in adult_triangles(self.detailed):
             corners = []
             for across, up, front, lateral in points:
-                height, = registration([(-81,1421),(-61,1481),(-29,1566),(3,1630),(96,1810)],up)
+                height = 1619 + up * 2.185
                 row, half, back, span = registration(atlas, height)
-                texel = (850 - lateral * span, back) if rear else (269 + lateral * half, row)
-                corners.append(((across * 2.46, height, front * 2.30 - 6), texel))
+                if rear and points[0][1] > -49:
+                    texel = (850 - lateral * span, back)
+                else:
+                    if rear:
+                        row = 292 + (row - 292) * abs(lateral)
+                    texel = (269 + lateral * half, row)
+                corners.append(((across * 2.72, height, front * 2.30 - 6), texel))
             self.triangle(corners)
         self.loft([
             (0, 1930, -94, 0, 0, 271, 12, 0, 850, 12, 0),
@@ -289,7 +307,7 @@ class Skipper:
 
     def locks(self):
         for side in (-1, 1):
-            def lock(rows, sides):
+            def lock(rows, sides, side=side):
                 self.loft([(east * side, level, front, width, depth, 269 + offset * side, down, span)
                            for east, level, front, width, depth, offset, down, span in rows], sides)
 

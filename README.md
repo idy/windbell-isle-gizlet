@@ -66,7 +66,7 @@ The packages in `dist/` include a manifest, application files and SHA-256 checks
 - `src/main.rs`, `src/ui.rs`, `src/saves.rs` and `src/audio.rs` handle the game loop, interface, storage and audio.
 - `src/motion.rs`, `src/expression.rs` and `src/crab.rs` animate the characters with pose blending, arm IK, foot placement and a retargeted face rig.
 - `src/mesh.rs`, `src/props.rs`, `src/scenery.rs`, `src/landscape.rs`, `src/sun.rs`, `src/render.rs`, `src/gpu.rs` and `src/shaders/` build, light and draw the island.
-- `art/` contains the Blender scenes and GLB exports. [The child head](art/chibi-head.blend) has 42 expression controls. `art/shared_head.py` samples the fitted portrait for all three characters. The game loads the compact assets in `assets/`. The `pier` capture checks the courier from the front in the gameplay camera.
+- `art/` contains the Blender scenes and GLB exports. [The child head](art/chibi-head.blend) has 42 expression controls. `art/shared_head.py` gives the courier and Minnow the same child face. His mother uses the original adult profile from version 1.0.2. The game loads the compact assets in `assets/`. The `pier` capture checks the courier from the front in the gameplay camera.
 - `gizlet.toml`, `store/`, `scripts/` and `web/` describe and build the three storefront packages.
 
 See [asset origins](assets/ASSETS.md) and [license](LICENSE) for credits and terms.
