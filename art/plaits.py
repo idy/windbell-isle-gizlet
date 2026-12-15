@@ -2,18 +2,19 @@
 
 from math import cos, sin, tau
 
-from shared_head import triangles
+from shared_head import CHIN, triangles
 
 
 def head(actor):
     fine = actor.detailed
 
-    def corner(point, panel):
+    def corner(point, panel, lateral=0.0):
         east, depth, height = point
-        if panel == "face":
-            uv = (512 + 5 * east, 512 - 5 * height)
-        elif panel == "neck":
-            uv = (75 + east, 811 - height)
+        if panel in ("face", "neck"):
+            # Match the cheek UVs at the jawline. Pull the underside toward
+            # the chin texel so it never samples the mouth or nose.
+            level = height if panel == "face" else CHIN[1] + (height - CHIN[1]) * abs(lateral)
+            uv = (512 + 5 * east, 512 - 5 * level)
         elif panel == "temple":
             uv = (1792 - 2 * depth, -768 - 2 * (height - 18))
         elif panel == "pin":
@@ -43,7 +44,7 @@ def head(actor):
         if min(point[1] for point in points) >= 64:
             continue
         panel = ("back" if points[0][1] > -49 else "neck") if rear else "face"
-        actor.facet(1, *(corner((east, depth, up), panel) for east, up, depth, lateral in points))
+        actor.facet(1, *(corner((east, depth, up), panel, lateral) for east, up, depth, lateral in points))
     actor.tube(0, [(0, 346, 0, 44, 46, 284, 387, 26), (0, 434, 0, 42, 43, 282, 412, 21)], 8)
     longitudes = 32 if fine else 16
     rows = []
@@ -126,6 +127,7 @@ def head(actor):
             (76, 82, -166, 12),
             (67, 82, -170, 0.45),
         ]
+        tie_x, tie_depth, tie_height, tie_radius = braid[5]
         if not fine:
             braid = [braid[index] for index in (0, 1, 3, 4, 5, 6, 8, 9)]
         number = 10 if fine else 6
@@ -146,8 +148,14 @@ def head(actor):
         )
         ribbon = []
         for x, offset, size in [(-23, 9, 3), (-16, 6, 9), (0, 0, 6), (16, 6, 9), (23, 9, 2)]:
+            # Curve the bow over the braid so it stays attached in low-angle views.
+            depth = tie_depth + tie_radius - 0.019 * x * x
             ribbon.append(
-                [(sign * (87 + x), 86 + 7 * (1 - abs(t)), -130 + offset + t * size) for t in (-1, 0, 1)]
+                [
+                    (sign * (tie_x + x), depth - 0.7 * rise + 3 * (1 - abs(t)), tie_height + rise)
+                    for t in (-1, 0, 1)
+                    for rise in [offset + t * size]
+                ]
             )
         surface(ribbon, "braid")
     surface(

@@ -6,8 +6,9 @@ from math import exp
 from pathlib import Path
 
 PROFILE = Path(__file__).with_name("profile.json")
-FINE = [96, 83, 64, 43, 22, 3, -11, -29, -40, -46, -49, -51, -53, -56, -61, -66, -72, -76, -79, -80.7]
-COARSE = [96, 70, 38, 3, -29, -40, -49, -55, -61, -72, -78, -80.7]
+FINE = [96, 83, 64, 43, 22, 3, -11, -29, -40, -46, -49, -51, -53, -56, -61, -66, -72, -76, -79]
+COARSE = [96, 70, 38, 3, -29, -40, -49, -55, -61, -72, -78]
+CHIN = (0.0, -81.4, 59.8, 0.0)
 
 
 def cut(meshes, height):
@@ -107,6 +108,10 @@ def triangles(detailed, front_only=False):
             for index in range(len(upper) - 1):
                 yield reverse, (upper[index], upper[index + 1], lower[index + 1])
                 yield reverse, (upper[index], lower[index + 1], lower[index])
+        # Front and back have different sample counts. Join both to one tip
+        # so looking up from below cannot expose the inside of the head.
+        for first, second in zip(rows[-1], rows[-1][1:]):
+            yield reverse, (first, second, CHIN)
 
 
 def registration(rows, height):

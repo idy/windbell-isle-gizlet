@@ -45,7 +45,7 @@ The run covers the first gust, moving and locked bridges, gliding, mixed crab st
 
 Each run creates a fresh directory under `WIND_PROFILE_DIR`, falling back to `GIZLET_SAVE_DIR` and then the system temporary directory. It writes and reads back isolated test saves there. The printed path contains `frames.csv` in frame order. Inspect it for periodic spikes. `work_ms` is elapsed time from input polling to just before EndDrawing, including CPU work and any waits during submission. `frame_ms` also includes EndDrawing. The handheld run fails above 16.8 ms average or 18 ms worst in any scene. Desktop runs enforce the drawing budgets only.
 
-Gizlet OS uses a 448×336 framebuffer, static indexed geometry, and a 1,992-triangle courier. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices. The web player renders at 1024×768 and the desktop at 1792×1344 with more detailed character meshes. Use `WIND_LITE=1` to capture the portable rendering path on desktop. Profiling automatically selects this path.
+Gizlet OS uses a 448×336 framebuffer, static indexed geometry, and a 1,980-triangle courier. Active frames target at most 18,000 triangles, 30 draws and 480 dynamic overlay vertices. The map stops the 3D pass and uses at most 1,760 dynamic vertices. The web player renders at 1024×768 and the desktop at 1792×1344 with more detailed character meshes. Use `WIND_LITE=1` to capture the portable rendering path on desktop. Profiling automatically selects this path.
 
 ## Packages
 
