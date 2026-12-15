@@ -1,12 +1,12 @@
-"""Transfer the VRoid face and its silhouette to both in-game levels of detail."""
+"""Sample the fitted chibi face at both in-game levels of detail."""
 
 import json
 from functools import lru_cache
 from pathlib import Path
 
 PROFILE = Path(__file__).with_name("profile.json")
-FINE = [96, 83, 64, 43, 22, 5, -8, -24, -35, -44, -49, -55, -62, -68, -75, -81, -87, -90.65]
-COARSE = [96, 70, 38, 5, -24, -35, -44, -52, -62, -74, -84, -90.65]
+FINE = [96, 83, 64, 43, 22, 3, -11, -29, -40, -49, -53, -56, -61, -66, -72, -76, -79, -80.7]
+COARSE = [96, 70, 38, 3, -29, -40, -49, -55, -61, -72, -78, -80.7]
 
 
 def cut(meshes, height):
@@ -46,9 +46,9 @@ def build_profile(face, scalp):
             front.append(round(max(depths), 4))
             back.append(round(min(depths), 4))
         front[-1] = back[-1] = round((front[-1] + back[-1]) * 0.5, 4)
-        if -90.5 < height <= -49:
+        if -81.2 < height <= -49:
             (neck,) = registration(
-                [(-91, 65), (-87, 43), (-82, 32), (-68, 5), (-55, -34), (-49, -58)], height
+                [(-81.4, 60), (-79, 35), (-75, 21), (-66, 2), (-55, -34), (-49, -58)], height
             )
             back = [
                 round(neck + (back[-1] - neck) * (1 - (1 - (step / 20.0) ** 2) ** 0.5), 4)

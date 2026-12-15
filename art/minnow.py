@@ -21,11 +21,11 @@ SCALE=0.73/650
 def face_points(detailed):
     jaw=[(133,170),(360,159),(392,132),(418,117),(444,103),(467,79),(480,48),(486,16)]
     for rear,points in head_triangles(detailed):
-        if min(point[1] for point in points)>=38 or (rear and points[0][1]>-74):
+        if min(point[1] for point in points)>=38 or (rear and points[0][1]>-72):
             continue
         for across,height,front,_ in points:
-            level=-height*1.78
-            east=across*1.90
+            level,=registration([(-81,161),(-61,110),(-29,43),(3,-9),(96,-170)],height)
+            east=across*1.68
             depth=front*1.74
             down=316.0+level*0.958
             row=min(486,310+level*1.13)

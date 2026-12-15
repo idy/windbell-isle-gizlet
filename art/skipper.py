@@ -271,10 +271,10 @@ class Skipper:
         for rear, points in head_triangles(self.detailed):
             corners = []
             for across, up, front, lateral in points:
-                height = 1619 + up * 2.185
+                height, = registration([(-81,1421),(-61,1481),(-29,1566),(3,1630),(96,1810)],up)
                 row, half, back, span = registration(atlas, height)
                 texel = (850 - lateral * span, back) if rear else (269 + lateral * half, row)
-                corners.append(((across * 2.72, height, front * 2.30 - 6), texel))
+                corners.append(((across * 2.46, height, front * 2.30 - 6), texel))
             self.triangle(corners)
         self.loft([
             (0, 1930, -94, 0, 0, 271, 12, 0, 850, 12, 0),

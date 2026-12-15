@@ -148,6 +148,11 @@ impl Acting {
                 target.y -= 0.44 * beat(2.8, 2.78, phase);
                 lean = 0.07 * (phase * 1.8).cos();
             }
+            if resting {
+                let facing_camera = ramp(2.25, 3.03, turning.abs());
+                let lift = (game.pitch + 0.16).clamp(0.12, 0.5);
+                target = target.lerp(vec2(target.x * 0.45, -lift), facing_camera * 0.85);
+            }
         }
         target = target.lerp(vec2(0.8, 0.47), holding);
         lean += 0.24 * holding;
@@ -261,6 +266,26 @@ mod tests {
             assert!(pose.head.is_finite());
         }
         assert!(min_open < 0.04 && max_open > 0.9);
+    }
+
+    #[test]
+    fn resting_courier_looks_up_only_when_facing_the_camera() {
+        let mut game = Game::new(Default::default(), true);
+        game.screen = Screen::Play;
+        game.pitch = 0.31;
+        let mut acting = Acting::default();
+        game.facing = game.yaw + std::f32::consts::PI;
+        for frame in 1..=60 {
+            game.clock = frame as f32 / 60.;
+            acting.sample(&game);
+        }
+        assert!(acting.turn.y < -0.25);
+        game.yaw = game.facing;
+        for frame in 61..=120 {
+            game.clock = frame as f32 / 60.;
+            acting.sample(&game);
+        }
+        assert!(acting.turn.y > -0.1);
     }
 
     #[test]

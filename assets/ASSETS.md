@@ -9,7 +9,15 @@
 
 ## CC0 character geometry
 
-The courier portrait uses the original VRoid face and scalp with all 41 facial targets. The closed smile combines the Joy and Close controls. The crown, braided hair, gold whale, scarf, cape and pin were modeled for Windbell Isle. The portrait scene includes the original VRoid eye and skin textures, with a warm iris tint and vertex-painted cheek color.
+The courier uses the head proportions of the [Chibi Anime Base Mesh by Mint](https://mint.gg/free-3d-models/chibi-anime-base-mesh) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The source GLB has SHA-256 `e6b44997ac1ed146cdd280cec034e003430b20bd7aff0a38ac35615c1cae26cf`. The fit samples the head width and depth at 23 heights and transfers them to the VRoid facial topology, retaining 41 expression targets and the closed smile. The crown, braided hair, gold whale, scarf, cape and pin were modeled for Windbell Isle. The portrait uses the VRoid eye and skin textures with a warm iris tint and vertex-painted cheek color.
+
+`art/chibi-head.blend` and `art/chibi-head.glb` are the reusable CC0 head with eyes, scalp, and expression controls. The game uses the simplified profiles from the clothed scene. To repeat the original fit, run the commands below before the regular atlas bake, using a scratch directory and the exact source GLB.
+
+```sh
+git show v1.0.2:art/portrait.blend > "$BUILD_DIR/original.blend"
+curl -fL https://mint.gg/free-3d-models/download/chibi-anime-base-mesh -o "$BUILD_DIR/chibi.glb"
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/fit_chibi.py -- "$BUILD_DIR/original.blend" "$BUILD_DIR/chibi.glb"
+```
 
 `art/shared_head.py` extracts matching sections of the portrait's face for the three actors into `art/profile.json`. Each character has its own proportions, atlas and hairstyle. `art/plaits.py` builds the courier's two hair meshes. The portrait scene stays in the source tree. The renderer samples the two baked facial poses and moves the eyelids, gaze, brows and jaw using the compact expression rig.
 

@@ -614,7 +614,7 @@ fn capture_game(app: &mut App, folder: PathBuf) {
     app.input.keyboard = false;
     for name in [
         "title", "portrait", "story", "minnow", "friend", "harbor", "mill", "falls", "tide",
-        "pass", "tower", "pause", "chord", "end", "sunset",
+        "pass", "tower", "pause", "chord", "end", "sunset", "pier",
     ] {
         let game = &mut app.game;
         game.time = 1.84;
@@ -629,6 +629,14 @@ fn capture_game(app: &mut App, folder: PathBuf) {
                 game.pos = vec3(-21., land(vec2(-21., 13.)), 13.);
                 game.pitch = 0.015;
                 game.yaw = 0.22;
+            }
+            "pier" => {
+                game.begin();
+                game.screen = Screen::Play;
+                game.pos = vec3(0., 3., 56.7);
+                game.pitch = 0.08;
+                game.yaw = std::f32::consts::PI;
+                game.sunset = 0.;
             }
             "story" | "friend" | "minnow" => {
                 game.begin();
@@ -696,10 +704,10 @@ fn capture_game(app: &mut App, folder: PathBuf) {
                 game.pitch = 0.03;
             }
         }
-        game.facing = if name == "portrait" {
-            std::f32::consts::PI + 0.06
-        } else {
-            game.yaw
+        game.facing = match name {
+            "portrait" => std::f32::consts::PI + 0.06,
+            "pier" => 0.0,
+            _ => game.yaw,
         };
         app.view.settle(game);
         let path = folder.join(format!("{name}.png"));
