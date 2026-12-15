@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Windbell • amber eyes, freckles of sunlight and a shy smile</title>
+  <defs>
+    <radialGradient id="skin" cx=".5" cy=".61" r=".374">
+      <stop stop-color="#ffeddc"/><stop offset=".60" stop-color="#ffe5d4"/>
+      <stop offset=".86" stop-color="#ffdbc9"/><stop offset="1" stop-color="#f4bba8"/>
+    </radialGradient>
+    <radialGradient id="rose">
+      <stop stop-color="#ff818b" stop-opacity=".66"/><stop offset=".54" stop-color="#ff8287" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#ff9691" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nose">
+      <stop stop-color="#df7354" stop-opacity=".73"/>
+      <stop offset=".52" stop-color="#f59978" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#ffb199" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="white" x2="0" y2="1">
+      <stop stop-color="#beacc9"/><stop offset=".35" stop-color="#fff6f0"/><stop offset="1" stop-color="#fffef8"/>
+    </linearGradient>
+    <linearGradient id="amber" x2="0" y2="1">
+      <stop stop-color="#311927"/><stop offset=".28" stop-color="#5d2c28"/>
+      <stop offset=".62" stop-color="#ba571d"/><stop offset=".85" stop-color="#ffae26"/><stop offset="1" stop-color="#ffe47b"/>
+    </linearGradient>
+    <linearGradient id="pupil" x2="0" y2="1">
+      <stop stop-color="#341c2c"/><stop offset=".8" stop-color="#4c2222"/><stop offset="1" stop-color="#9d4620"/>
+    </linearGradient>
+    <linearGradient id="lash" x2="1" y2=".1">
+      <stop stop-color="#8e4e43"/><stop offset=".33" stop-color="#422334"/><stop offset=".76" stop-color="#321d32"/><stop offset="1" stop-color="#692e34"/>
+    </linearGradient>
+    <path id="shape" d="M76 666 C79 619 112 578 165 578 C220 578 257 620 252 677 Q238 729 196 738 Q142 751 99 725 Q77 705 76 666"/>
+    <clipPath id="window"><use xlink:href="#shape"/></clipPath>
+    <g id="cheek">
+      <ellipse cx="217" cy="762" rx="111" ry="54" fill="url(#rose)"/>
+      <path d="M192 759l-7 10m28-11-8 13m29-12-8 12" stroke="#f78681" stroke-width="4" stroke-linecap="round" opacity=".62"/>
+      <ellipse cx="242" cy="756" rx="9" ry="4" fill="#fff1d9" opacity=".9"/>
+      <ellipse cx="177" cy="623" rx="145" ry="127" fill="url(#rose)" opacity=".37"/>
+      <path d="M86 501 Q147 454 228 495 Q154 474 99 509 Q86 515 86 501" fill="#674051"/>
+    </g>
+    <g id="eye">
+      <path d="M99 576 C145 541 199 544 233 568 C183 550 145 549 99 576" fill="#e09881"/>
+      <use xlink:href="#shape" fill="url(#white)"/>
+      <g clip-path="url(#window)">
+        <ellipse cx="154" cy="650" rx="70" ry="90" fill="#48242e"/>
+        <ellipse cx="154" cy="650" rx="63" ry="86" fill="url(#amber)"/>
+        <path d="M98 655 Q113 681 154 684 T210 655 Q202 725 154 729 Q111 726 98 655" fill="#ffc540" opacity=".72"/>
+        <ellipse cx="154" cy="632" rx="33" ry="56" fill="url(#pupil)"/>
+        <path d="M120 705 Q147 683 188 706 Q155 733 120 705" fill="#ffed99"/>
+        <path d="M105 672l8 11m7-16 7 11m54-3 6-11m5 24 9-14" stroke="#fff6b5" stroke-width="4" stroke-linecap="round"/>
+        <path d="M94 613 Q153 594 216 619 L221 584 H98" fill="#301b31" opacity=".53"/>
+      </g>
+      <path d="M73 650 C82 542 201 536 246 594 Q259 605 284 585 Q281 606 261 619 Q272 622 280 616 Q274 630 264 633 Q275 677 240 711 Q268 614 183 593 Q112 575 73 650" fill="url(#lash)"/>
+      <path d="M108 583 Q154 553 213 579 Q156 565 108 583" fill="#a46657" opacity=".65"/>
+      <path d="M191 740 Q223 731 236 715 Q226 735 191 740" fill="#85423b"/>
+    </g>
+    <g id="light">
+      <ellipse cx="-31" cy="-33" rx="17" ry="15" fill="white"/>
+      <circle cx="-8" cy="-46" r="6" fill="#fff9de"/>
+      <path d="M34 -7 Q36 7 46 8 Q36 10 34 22 Q31 10 21 8 Q31 6 34 -7" fill="#fff7cf"/>
+      <circle cx="-25" cy="35" r="5" fill="#fffde3"/>
+    </g>
+    <g id="base">
+      <rect width="1024" height="1024" fill="url(#skin)"/>
+      <use xlink:href="#cheek" transform="translate(512)"/>
+      <use xlink:href="#cheek" transform="translate(512) scale(-1 1)"/>
+      <ellipse cx="515" cy="755" rx="42" ry="34" fill="url(#rose)" opacity=".48"/>
+      <ellipse cx="517" cy="765" rx="32" ry="16" fill="url(#nose)"/>
+      <path d="M494 755 Q495 734 513 737 Q530 738 530 756 Q511 770 494 755" fill="#ffdebf"/>
+      <path d="M495 756 Q508 768 530 754 Q516 777 495 756" fill="#d47755"/>
+      <ellipse cx="506" cy="747" rx="10" ry="7" fill="#fffaf0"/>
+    </g>
+    <path id="wink" d="M74 680 Q148 572 244 652 Q260 662 279 644 Q265 672 249 669 L254 685 Q158 606 74 680" fill="#422333"/>
+    <g id="smile">
+      <use xlink:href="#base"/>
+      <use xlink:href="#wink" transform="translate(512)"/>
+      <use xlink:href="#wink" transform="translate(512) scale(-1 1)"/>
+      <path d="M462 805 Q512 821 562 805 Q551 858 512 858 Q473 858 462 805Z" fill="#8c3335" stroke="#803032" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M480 837 Q512 822 544 837 Q512 874 480 837" fill="#ff8985"/>
+    </g>
+  </defs>
+  <g id="face">
+    <use xlink:href="#base"/>
+    <use xlink:href="#eye" transform="translate(512)"/>
+    <use xlink:href="#eye" transform="translate(512) scale(-1 1)"/>
+    <use xlink:href="#light" transform="translate(666 650)"/>
+    <use xlink:href="#light" transform="translate(358 650)"/>
+    <path d="M471 815 Q510 843 555 811" stroke="#953e3b" fill="none" stroke-width="8" stroke-linecap="round"/>
+  </g>
+</svg>

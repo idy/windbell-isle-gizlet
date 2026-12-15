@@ -2,10 +2,11 @@
 
 import json
 from functools import lru_cache
+from math import exp
 from pathlib import Path
 
 PROFILE = Path(__file__).with_name("profile.json")
-FINE = [96, 83, 64, 43, 22, 3, -11, -29, -40, -49, -53, -56, -61, -66, -72, -76, -79, -80.7]
+FINE = [96, 83, 64, 43, 22, 3, -11, -29, -40, -46, -49, -51, -53, -56, -61, -66, -72, -76, -79, -80.7]
 COARSE = [96, 70, 38, 3, -29, -40, -49, -55, -61, -72, -78, -80.7]
 
 
@@ -26,6 +27,21 @@ def cut(meshes, height):
     return segments
 
 
+def smoothstep(low, high, value):
+    t = min(1.0, max(0.0, (value - low) / (high - low)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def face_surface(x, z):
+    """Continuous front of the face in mm, including a small nose and a rounded chin."""
+    dome = 76.7 - 0.00145 * (z + 26.0) ** 2 - 0.0050 * x**2 - 0.00000074 * x**4
+    chin = 0.0017 * max(0, -z - 40) ** 2 + 0.00043 * max(0, -z - 56) ** 3
+    bridge = 2.7 * exp(-((x / 7.6) ** 2) - ((z + 42.0) / 11.0) ** 2)
+    tip = 6.6 * exp(-((x / 7.0) ** 2) - ((z + 49.0) / 5.1) ** 2)
+    lip = 0.75 * exp(-((x / 13.0) ** 2) - ((z + 62.0) / 6.0) ** 2)
+    return dome - chin + bridge + tip + lip
+
+
 def build_profile(face, scalp):
     meshes = [(face, {1, 7}), (scalp, {0})]
     rows = {}
@@ -43,9 +59,15 @@ def build_profile(face, scalp):
             ]
             if not depths:
                 depths = [front[-1], back[-1]]
-            front.append(round(max(depths), 4))
+            # The atlas paints the eyes. Cutting the open sockets directly would
+            # put their recessed backs on the outside of the low-poly mesh.
+            t = smoothstep(18, -11, height) * smoothstep(1, 0.72, step / 20)
+            front.append(round(max(depths) * (1 - t) + face_surface(across, height) * t, 4))
             back.append(round(min(depths), 4))
-        front[-1] = back[-1] = round((front[-1] + back[-1]) * 0.5, 4)
+        edge = (front[-1] + back[-1]) * 0.5
+        if -76 <= height <= 22:
+            (edge,) = registration([(-76, 46.8), (-65, 31), (-49, 18), (-29, 5), (22, 1)], height)
+        front[-1] = back[-1] = round(edge, 4)
         if -81.2 < height <= -49:
             (neck,) = registration(
                 [(-81.4, 60), (-79, 35), (-75, 21), (-66, 2), (-55, -34), (-49, -58)], height
@@ -66,6 +88,9 @@ def profile():
 def ring(height, detailed, reverse):
     width, front, back = profile()[str(height)]
     side = [20, 18, 16, 12, 9, 6, 3, 0] if detailed else [20, 16, 9, 0]
+    if not reverse and -55 <= height <= -40:
+        # Concentrate samples at the tip without increasing the handheld budget.
+        side = [20, 18, 16, 12, 8, 4, 1, 0] if detailed else [20, 15, 5, 0]
     if reverse and detailed:
         side = [20, 18, 14, 8, 0]
     across = side + [-step for step in side[-2::-1]]

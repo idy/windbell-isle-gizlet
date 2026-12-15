@@ -11,7 +11,7 @@ from mathutils import Vector
 ART = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ART))
-from shared_head import cut, registration
+from shared_head import cut, face_surface, registration
 
 MINT = "e6b44997ac1ed146cdd280cec034e003430b20bd7aff0a38ac35615c1cae26cf"
 PORTRAIT = "dd517cc8e06b156f66d136aa9a66516e41168f15d9a3ea62abb70741037de789"
@@ -103,15 +103,16 @@ def shape(geometry, reference, head):
             ],
             up,
         )[0]
-        rounding = exp(-(((up + 52) / 15.0) ** 2) - ((abs(east) - 34) / 16.0) ** 2)
-        nose = exp(-(((up + 45.0) / 7.0) ** 2) - (east / 8.0) ** 2)
         front = ease(19.0, 65.0, depth)
         plane = mint_depth * 0.156
         surface = depth + (0.18 * (plane - depth) * ease(-80, -51, up) - 2.0) * weight * front
         socket = exp(-(((up + 25.0) / 20.0) ** 2) - ((abs(east) - 34.0) / 25.0) ** 2)
-        surface += 8.5 * socket * ease(16.0, 43.0, depth)
-        surface += 0.8 * rounding * front - 5.2 * nose * front
-        surface -= 3.1 * exp(-(((up + 61.0) / 10.0) ** 2) - (east / 12.0) ** 2) * front
+        surface += 11.5 * socket * ease(16.0, 43.0, depth)
+        # Preserve the moving lids and inside of the mouth. Bring the skin
+        # between them onto the same arc as the game mesh.
+        jaw = ease(-37, -46, new_height) * ease(-82, -74, new_height)
+        mask = jaw * ease(32, 64, depth) * ease(1.0, 0.63, outer)
+        surface += 0.9 * mask * (face_surface(offset, new_height) - surface)
         new_height += 1.95 * min(1.0, (east / 22.0) ** 2) * ease(-70, -84, up)
         new_height += min(4.2, ((depth - 57.0) / 14.0) ** 2) * ease(-72, -87, up)
         return Vector((offset, -surface, new_height)) * 0.001
@@ -130,7 +131,7 @@ def shape(geometry, reference, head):
             for index in skin:
                 point = result[index]
                 east, back, up = point * 1000.0
-                protect = ease(-43, -54, up) * max(ease(15, 34, abs(east)), ease(-68, -78, up))
+                protect = ease(-39, -49, up) * max(ease(15, 34, abs(east)), ease(-68, -78, up))
                 if protect and len(neighbours[index]) >= 4:
                     average = sum((result[other] for other in sorted(neighbours[index])), Vector()) / len(
                         neighbours[index]

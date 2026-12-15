@@ -38,11 +38,13 @@ vec3 expression(vec2 atlas, vec3 source, sampler2D canvas) {
         float bottom=contour(contours[1],location);
         float center=mix(26.0,-7.0,openness);
         float shift=clamp((top+bottom)*0.55,-8.0,8.0)*openness;
-        float mask=(1.0-smoothstep(138.0,169.0,abs(eye.x)))*(1.0-smoothstep(97.0,110.0,abs(eye.y)));
+        // Keep the entire lash inside the moving region. Leave the cheek and nose fixed.
+        float mask=(1.0-smoothstep(114.0,141.0,abs(eye.x)))*smoothstep(-132.0,-116.0,eye.y)
+                   *(1.0-smoothstep(86.0,99.0,eye.y));
         float follow=1.0-smoothstep(0.54,0.92,length(eye/vec2(110.,100.)));
         vec2 uv=atlas-gaze.xy*vec2(20.0,13.0)*follow*openness;
         float sampleY=(eye.y-center-shift)/openness-7.;
-        uv.y+=mask*(clamp(sampleY,-120.,105.)-eye.y);
+        uv.y+=mask*(clamp(sampleY,-127.,87.)-eye.y);
         vec3 moving=sampleFace(canvas,uv/2048.0).rgb;
         if (openness<0.275) {
             moving=mix(sampleFace(canvas,smileUv).rgb,moving,smoothstep(0.215,0.275,openness));
@@ -50,11 +52,11 @@ vec3 expression(vec2 atlas, vec3 source, sampler2D canvas) {
         return moving;
     }
     vec2 lip=atlas-vec2(512.0,1851.0);
-    if (joy>0.001 && abs(lip.x)<105.0 && abs(lip.y)<67.0) {
-        float stretch=mix(0.18,1.,joy);
+    if (joy>0.001 && abs(lip.x)<90.0 && abs(lip.y)<46.0) {
+        float stretch=mix(0.22,1.,joy);
         vec2 opened=smileUv;
-        opened.y+=(clamp(lip.y/stretch,-64.,64.)-lip.y)/4096.;
-        return mix(source,sampleFace(canvas,opened).rgb,smoothstep(0.,0.22,joy));
+        opened.y+=(clamp(lip.y/stretch,-46.,46.)-lip.y)/4096.;
+        return mix(source,sampleFace(canvas,opened).rgb,smoothstep(0.,0.07,joy));
     }
     float amount=emotion.y*(1.0-joy);
     if (abs(lip.x)<82.0 && abs(lip.y)<38.0) {

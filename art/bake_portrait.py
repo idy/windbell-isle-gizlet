@@ -1,4 +1,4 @@
-"""Bake the packed VRoid expressions, hair and plaits into the courier's single atlas."""
+"""Bake the face artwork, hair and plaits into the courier's single atlas."""
 
 import subprocess
 import sys
@@ -29,7 +29,6 @@ face = bpy.data.objects["Face"]
 build_profile(face.data, bpy.data.objects["Scalp"].data)
 if "--profile-only" in sys.argv:
     sys.exit(0)
-controls = face.data.shape_keys.key_blocks
 camera = scene.camera
 
 
@@ -64,11 +63,11 @@ def shot(name, layers, center, pixels, scale, background, rear=False, side=False
     )
 
 
-shot("face", ["01"], 0, 1024, 5, "#fad7c6")
-controls["MTH_Fun"].value = 0
-controls["BRW_Fun"].value = 0
-controls["Smile_Closed"].value = 1
-shot("smile", ["01"], 0, 512, 2.5, "#fad7c6")
+for name, size in (("face", 1024), ("smile", 512)):
+    subprocess.run(
+        ["rsvg-convert", "-i", name, "-w", str(size), "-o", OUTPUT / f"{name}-rgb.png", ART / "face.svg"],
+        check=True,
+    )
 shot("fringe", ["02", "03"], 21, 512, 2.1, "#554e97")
 shot("nape", ["02", "03"], 21, 512, 2.1, "#474082", rear=True)
 shot("plaits", ["04"], -100, 512, 2, "#6f62ac")
